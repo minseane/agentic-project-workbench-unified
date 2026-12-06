@@ -9,6 +9,7 @@ import subprocess
 import time
 
 from . import catalog
+from .evolution import EVOLUTION_STATE_NAME, USER_PREFERENCES_NAME, validate_evolution_state_data, validate_user_preferences_data
 from .host import inventory
 from .layout import detect_layout
 from .paths import JSON_MISSING, is_junction, read_json, read_optional_json
@@ -55,6 +56,16 @@ _QUOTED_SECRET_VALUE_RE = re.compile(r"[:=]\s*[\"']([^\"']+)[\"']\Z")
 _HOME_PATH_RE = re.compile(
     r"(?:[A-Za-z]:[/\\]Users[/\\][^/\\\s\"'`<>]+|/(?:Users|home)/[^/\s\"'`<>]+)"
 )
+_OSS_SKILL_SCRIPT_GLOBS = (
+    "skills/**/*.py",
+    "skills/**/*.sh",
+    "skills/**/*.ps1",
+    "skills/**/*.cmd",
+    "skills/**/*.bat",
+    "skills/**/*.js",
+    "skills/**/*.mjs",
+    "skills/**/*.ts",
+)
 _L08_SECRET_PATTERNS = (
     "AGENTS.md",
     "README.md",
@@ -80,10 +91,17 @@ _L08_HOME_PATH_PATTERNS = (
 )
 
 
+def _strip_dot_slash(rel_path):
+    normalized = rel_path.replace("\\", "/")
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
+    return normalized
+
+
 def _match_surface(rel_path, patterns):
-    normalized = rel_path.replace("\\", "/").lstrip("./")
+    normalized = _strip_dot_slash(rel_path)
     for pattern in patterns:
-        pat = pattern.replace("\\", "/")
+        pat = _strip_dot_slash(pattern)
         if pat.endswith("/**"):
             prefix = pat[:-3]
             if normalized == prefix or normalized.startswith(prefix + "/"):
@@ -133,12 +151,52 @@ def _leak_rule_candidates(root, layout=None, *, include_local=True):
     return candidates
 
 
-def _load_leak_rules(root, layout=None, *, include_local=True):
+def compile_domain_terms_re(terms):
+    """Compile escaped domain terms using edge-aware non-word boundaries (supports 'c++', '.internal', etc.)."""
+    parts = []
+    for raw in terms:
+        if not isinstance(raw, str):
+            continue
+        term = raw.strip()
+        if not term:
+            continue
+        body = r"\s+".join(re.escape(seg) for seg in term.split())
+        prefix = r"(?<!\w)" if (term[0].isalnum() or term[0] == "_") else ""
+        suffix = r"(?!\w)" if (term[-1].isalnum() or term[-1] == "_") else ""
+        parts.append(f"{prefix}{body}{suffix}")
+    return re.compile(r"(?i)(?:" + "|".join(parts) + r")") if parts else None
+
+
+def compile_oss_private_re(terms):
+    """Compile escaped OSS private terms as case-insensitive substring matches."""
+    parts = [re.escape(t.strip()) for t in terms if isinstance(t, str) and t.strip()]
+    return re.compile(r"(?i)(?:" + "|".join(parts) + r")") if parts else None
+
+
+_LEAK_RULE_KEYS = ("domain_terms", "oss_private_terms", "protected_branches")
+
+
+def _validate_leak_rules_object(data, label, *, require_all_keys=False):
+    if not isinstance(data, dict):
+        raise ValueError(f"{label} must be a JSON object")
+    if type(data.get("schema_version")) is not int or data["schema_version"] != 1:
+        raise ValueError(f"{label} must have integer schema_version 1")
+    for key in _LEAK_RULE_KEYS:
+        if require_all_keys and key not in data:
+            raise ValueError(f"{label} missing required key: {key}")
+        val = data.get(key, [])
+        if not isinstance(val, list) or not all(isinstance(x, str) and x.strip() for x in val):
+            raise ValueError(f"{label} {key} must be a list of non-empty strings")
+    return data
+
+
+def _load_leak_rules(root, layout=None, *, include_local=True, require_core_baseline=False):
     layout = layout or detect_layout(root)
     domain_terms = []
     oss_terms = []
     protected_branches = set()
     used_core_local = False
+    loaded_baseline = False
     fallback_path = (Path(__file__).resolve().parents[2] / "config" / "private_leak_rules.json").resolve()
     seen = set()
     for candidate in _leak_rule_candidates(root, layout, include_local=include_local):
@@ -151,24 +209,26 @@ def _load_leak_rules(root, layout=None, *, include_local=True):
             continue
         seen.add(resolved)
         data = json.loads(candidate.read_text(encoding="utf-8-sig"))
-        if not isinstance(data, dict):
-            raise ValueError(f"{candidate.name} must be a JSON object")
-        for key in ("domain_terms", "oss_private_terms", "protected_branches"):
-            if not isinstance(data.get(key, []), list):
-                raise ValueError(f"{candidate.name} {key} must be a list")
-        domain_terms.extend(t for t in data.get("domain_terms", []) if isinstance(t, str) and t)
-        oss_terms.extend(t for t in data.get("oss_private_terms", []) if isinstance(t, str) and t)
-        protected_branches.update(t for t in data.get("protected_branches", []) if isinstance(t, str) and t)
+        is_core_baseline = layout.mode == "core" and candidate.name == "private_leak_rules.json"
+        _validate_leak_rules_object(data, candidate.name, require_all_keys=is_core_baseline)
+        domain_terms.extend(t.strip() for t in data.get("domain_terms", []))
+        oss_terms.extend(t.strip() for t in data.get("oss_private_terms", []))
+        protected_branches.update(t.strip() for t in data.get("protected_branches", []))
         if candidate.name == "private_leak_rules.json":
             used_core_local = True
-    domain_re = re.compile(r"(?i)\b(?:" + "|".join(domain_terms) + r")\b") if domain_terms else None
-    oss_private_re = re.compile(r"(?i)(?:" + "|".join(oss_terms) + r")") if oss_terms else None
+            loaded_baseline = True
+    if require_core_baseline and layout.mode == "core" and not loaded_baseline:
+        raise ValueError("Core baseline private_leak_rules.json is missing")
+    domain_re = compile_domain_terms_re(domain_terms)
+    oss_private_re = compile_oss_private_re(oss_terms)
     return domain_re, oss_private_re, frozenset(protected_branches)
 
 
-def _safe_load_leak_rules(root, layout=None, *, include_local=True):
+def _safe_load_leak_rules(root, layout=None, *, include_local=True, require_core_baseline=False):
     try:
-        return _load_leak_rules(root, layout, include_local=include_local)
+        return _load_leak_rules(
+            root, layout, include_local=include_local, require_core_baseline=require_core_baseline
+        )
     except (OSError, ValueError, json.JSONDecodeError, re.error):
         return None, None, frozenset()
 
@@ -232,10 +292,15 @@ def _check_zero_stubs(root, layout=None):
             "CLAUDE.md",
             "README.md",
             "docs/**/*.md",
+            "presets/**/*.md",
+            "presets/*.json",
+            ".agents/**/*.md",
+            ".opencode/**/*.md",
             "src/**/*.py",
             "config/*.json",
             "templates/**/PROJECT.json",
             "skills/core/**/*.md",
+            "skills/core/**/*.py",
         )
     else:
         patterns = (
@@ -246,6 +311,9 @@ def _check_zero_stubs(root, layout=None):
             "03_CAPABILITY_ROUTING/src/**/*.py",
             "03_CAPABILITY_ROUTING/config/*.json",
             "04_PROJECT_FACTORY/templates/**/PROJECT.json",
+            "04_PROJECT_FACTORY/presets/**/*.md",
+            ".agents/**/*.md",
+            ".opencode/**/*.md",
             "07_OPERATIONS/*.md",
         )
     findings = []
@@ -346,25 +414,39 @@ def _check_registry_invariants(root, layout=None, *, portable=False):
     if include_local:
         rule_files.append("private_leak_rules.local.json")
     validated_rules = False
+    if layout.mode == "core" and not (root / f"{cfg_dir}/private_leak_rules.json").is_file():
+        errors.append(f"missing required Core baseline {cfg_dir}/private_leak_rules.json")
     for rname in rule_files:
         if (root / f"{cfg_dir}/{rname}").is_file():
             validated_rules = True
             try:
                 rules_obj = read_json(root, f"{cfg_dir}/{rname}")
-                if not isinstance(rules_obj, dict) or rules_obj.get("schema_version") != 1:
-                    errors.append(f"{rname} must be a JSON object with schema_version 1")
-                    continue
-                for key in ("domain_terms", "oss_private_terms", "protected_branches"):
-                    val = rules_obj.get(key, [])
-                    if not isinstance(val, list) or not all(isinstance(x, str) and x for x in val):
-                        errors.append(f"{rname} {key} must be a list of non-empty strings")
+                _validate_leak_rules_object(
+                    rules_obj,
+                    rname,
+                    require_all_keys=(layout.mode == "core" and rname == "private_leak_rules.json"),
+                )
             except (OSError, ValueError, json.JSONDecodeError) as exc:
                 errors.append(f"{rname} invalid: {exc}")
-    if validated_rules and not errors:
+    if validated_rules or layout.mode == "core":
         try:
-            _load_leak_rules(root, layout, include_local=include_local)
+            _load_leak_rules(
+                root, layout, include_local=include_local, require_core_baseline=(layout.mode == "core")
+            )
         except (OSError, ValueError, json.JSONDecodeError, re.error) as exc:
             errors.append(f"private_leak_rules invalid: {exc}")
+
+    if include_local:
+        for local_name, validator_fn in (
+            (USER_PREFERENCES_NAME, validate_user_preferences_data),
+            (EVOLUTION_STATE_NAME, validate_evolution_state_data),
+        ):
+            local_rel = f"{cfg_dir}/{local_name}"
+            if (root / local_rel).exists() or (root / local_rel).is_symlink():
+                try:
+                    validator_fn(read_json(root, local_rel))
+                except (OSError, ValueError, json.JSONDecodeError) as exc:
+                    errors.append(f"{local_name} invalid: {exc}")
 
     if layout.mode == "core":
         mech_rel = "02_SKILL_LIBRARY/registry/MECHANISM_REGISTRY_V0.1.json"
@@ -447,10 +529,15 @@ def _check_domain_leakage(root, layout=None, *, include_local=True):
             "CLAUDE.md",
             "README.md",
             "docs/**/*.md",
+            "presets/**/*.md",
+            "presets/*.json",
+            ".agents/**/*.md",
+            ".opencode/**/*.md",
             "src/**/*.py",
             "config/*.json",
             "templates/**/PROJECT.json",
             "skills/core/**/*.md",
+            *_OSS_SKILL_SCRIPT_GLOBS,
         )
         allowlisted_names = ()
     else:
@@ -459,6 +546,9 @@ def _check_domain_leakage(root, layout=None, *, include_local=True):
             "03_CAPABILITY_ROUTING/src/**/*.py",
             "03_CAPABILITY_ROUTING/config/*.json",
             "04_PROJECT_FACTORY/templates/**/PROJECT.json",
+            "04_PROJECT_FACTORY/presets/**/*.md",
+            ".agents/**/*.md",
+            ".opencode/**/*.md",
         )
         allowlisted_names = (
             "R_WORKBENCH_HARNESS_BENCHMARK_AND_CORE_V2_PROPOSAL_2026-12-02.md",
@@ -815,7 +905,9 @@ def scan_text_for_leaks(
     """Shared deterministic secret/home-path/private-term leak scanner reused by L08 and web_bridge."""
     if ((check_private and oss_private_re is None) or (check_domain and domain_re is None)) and root is not None:
         loader_fn = _load_leak_rules if strict_rules else _safe_load_leak_rules
-        loaded_domain, loaded_private, _ = loader_fn(root, layout, include_local=include_local)
+        loaded_domain, loaded_private, _ = loader_fn(
+            root, layout, include_local=include_local, require_core_baseline=strict_rules
+        )
         if domain_re is None:
             domain_re = loaded_domain
         if oss_private_re is None:
@@ -880,58 +972,90 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
             "pyproject.toml",
             "wb.py",
             "docs/**/*.md",
+            "presets/**/*.md",
+            "presets/**/*.json",
+            ".agents/**/*.md",
+            ".opencode/**/*.md",
             "src/**/*.py",
             "config/*.json",
             "templates/**/PROJECT.json",
             "skills/**/*.md",
+            *_OSS_SKILL_SCRIPT_GLOBS,
             "skills/curated_skill_sources.json",
             ".github/**/*",
         )
         home_patterns = secret_patterns
     else:
-        secret_patterns = _L08_SECRET_PATTERNS
-        home_patterns = _L08_HOME_PATH_PATTERNS
+        secret_patterns = _L08_SECRET_PATTERNS + (
+            "04_PROJECT_FACTORY/presets/**/*.md",
+            "04_PROJECT_FACTORY/presets/**/*.json",
+            ".agents/**/*.md",
+            ".opencode/**/*.md",
+        )
+        home_patterns = _L08_HOME_PATH_PATTERNS + (
+            "04_PROJECT_FACTORY/presets/**/*.md",
+            "04_PROJECT_FACTORY/presets/**/*.json",
+            ".agents/**/*.md",
+            ".opencode/**/*.md",
+        )
 
     findings = []
-    for path in _iter_core_scan_files(root, secret_patterns, exclude_rels=_LINTER_REL_PATHS):
-        if path.name.endswith(".local.json"):
-            continue
-        text = path.read_text(encoding="utf-8-sig")
-        rel = path.relative_to(root).as_posix()
-        sec_hits = scan_text_for_leaks(
-            text,
-            check_secrets=True,
-            check_home=False,
-            check_private=False,
-            check_domain=False,
-            is_json=(path.suffix.lower() == ".json"),
+    try:
+        _, oss_private_re, _ = _load_leak_rules(
+            root, layout, include_local=include_local, require_core_baseline=(layout.mode == "core")
         )
-        if sec_hits:
-            findings.append(f"SECRET_PATTERN [{rel}]: secret/token-like pattern detected")
+    except (OSError, ValueError, json.JSONDecodeError, re.error) as exc:
+        findings.append(f"PRIVATE_LEAK_RULES_INVALID: {exc}")
+        oss_private_re = None
 
-    _, oss_private_re, _ = _safe_load_leak_rules(root, layout, include_local=include_local)
-    for path in _iter_core_scan_files(root, home_patterns, exclude_rels=_LINTER_REL_PATHS):
+    secret_files = list(_iter_core_scan_files(root, secret_patterns, exclude_rels=_LINTER_REL_PATHS))
+    if home_patterns == secret_patterns:
+        home_set = set(secret_files)
+        scan_files = secret_files
+        secret_set = home_set
+    else:
+        secret_set = set(secret_files)
+        home_files = list(_iter_core_scan_files(root, home_patterns, exclude_rels=_LINTER_REL_PATHS))
+        home_set = set(home_files)
+        scan_files = secret_files + [p for p in home_files if p not in secret_set]
+
+    for path in scan_files:
         if path.name.endswith(".local.json"):
             continue
-        text = path.read_text(encoding="utf-8-sig")
         rel = path.relative_to(root).as_posix()
+        try:
+            raw_bytes = path.read_bytes()
+            if raw_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+                text = raw_bytes.decode("utf-16")
+            else:
+                text = raw_bytes.decode("utf-8-sig")
+        except (OSError, UnicodeDecodeError):
+            findings.append(f"UNREADABLE_ENCODING [{rel}]: scanned text/script file is not valid UTF-8/UTF-16")
+            continue
+        is_json = path.suffix.lower() == ".json"
+        do_secrets = path in secret_set
+        do_home = path in home_set
         check_private = (
-            layout.mode == "oss"
+            do_home
+            and layout.mode == "oss"
             and oss_private_re is not None
             and path.name not in {"private_leak_rules.json", "private_leak_rules.local.json"}
         )
-        home_hits = scan_text_for_leaks(
+        scan_hits = scan_text_for_leaks(
             text,
-            check_secrets=False,
-            check_home=True,
+            check_secrets=do_secrets,
+            check_home=do_home,
             check_private=check_private,
             check_domain=False,
-            is_json=(path.suffix.lower() == ".json"),
+            is_json=is_json,
             oss_private_re=oss_private_re,
         )
-        if home_hits:
-            detail = home_hits[0].removeprefix("LEAK_MATCH: ")
-            findings.append(f"HOME_PATH_LEAK [{rel}]: {detail}")
+        for hit in scan_hits:
+            if hit.startswith("SECRET_PATTERN:"):
+                findings.append(f"SECRET_PATTERN [{rel}]: secret/token-like pattern detected")
+            elif hit.startswith("LEAK_MATCH:"):
+                detail = hit.removeprefix("LEAK_MATCH: ")
+                findings.append(f"HOME_PATH_LEAK [{rel}]: {detail}")
 
     if (root / ".git").exists():
         try:

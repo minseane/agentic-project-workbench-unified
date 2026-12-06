@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .host import MCP_TYPES, _validate_cli_table, _validate_mcp_table
 from .layout import detect_layout, discover_repo_root
-from .paths import json_bytes, read_json, safe_path
+from .paths import atomic_replace_with_retry, json_bytes, read_json, safe_path
 from .runtimes import _resolve_external_executable, _safe_runtime_environment
 
 CONFIG = "03_CAPABILITY_ROUTING/config"
@@ -21,6 +21,7 @@ _CLAUDE_BOILERPLATE = (
     "no mcp servers configured",
 )
 _CMD_UNSAFE_CHARS = frozenset('&|<>^%!"\r\n\0')
+_ANSI_CSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 _PROBE_SPECS = (
     ("antigravity", "agy.exe", "agy", ("--version",), "agent_runtime"),
@@ -46,6 +47,7 @@ _UTILITY_PROBE_SPECS = (
     ("utility", "uv.exe", "uv", ("--version",), "domain_utility"),
     ("utility", "ffmpeg.exe", "ffmpeg", ("-version",), "domain_utility"),
     ("utility", "yt-dlp.exe", "yt-dlp", ("--version",), "domain_utility"),
+    ("utility", "graphify.exe", "graphify", ("--version",), "domain_utility"),
 )
 
 
@@ -97,6 +99,8 @@ def _run_probe(executable, args=(), *, timeout=15, workspace=None):
     try:
         resolved = _resolve_external_executable(executable, workspace=ws)
         command = _prepare_probe_command(resolved, args)
+        probe_env = _safe_runtime_environment()
+        probe_env["NO_COLOR"] = "1"
         proc = subprocess.run(
             command,
             shell=False,
@@ -107,7 +111,7 @@ def _run_probe(executable, args=(), *, timeout=15, workspace=None):
             errors="replace",
             timeout=timeout,
             check=False,
-            env=_safe_runtime_environment(),
+            env=probe_env,
         )
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         return None, "", str(exc)
@@ -150,7 +154,7 @@ def parse_agy_mcp_list(stdout):
     entries = []
     saw_header = False
     for line_no, raw in enumerate(stdout.splitlines(), 1):
-        line = raw.strip()
+        line = _ANSI_CSI_RE.sub("", raw).strip()
         if not line:
             continue
         if not saw_header:
@@ -166,7 +170,11 @@ def parse_agy_mcp_list(stdout):
             raise ValueError(f"unrecognized agy mcp list row at line {line_no}")
         name, mcp_type, status = parts[0], parts[1], parts[2]
         if mcp_type not in _VALID_MCP_TYPES or status.casefold() not in {"enabled", "disabled"}:
-            raise ValueError(f"invalid agy mcp list entry at line {line_no}")
+            rparts = line.rsplit(None, 2)
+            if len(rparts) == 3 and rparts[1] in _VALID_MCP_TYPES and rparts[2].casefold() in {"enabled", "disabled"}:
+                name, mcp_type, status = rparts[0], rparts[1], rparts[2]
+            else:
+                raise ValueError(f"invalid agy mcp list entry at line {line_no}")
         enabled = status.casefold() == "enabled"
         entries.append({
             "auth_kind": "gh_cli_dynamic" if name == "github" else None,
@@ -191,7 +199,7 @@ def parse_claude_mcp_list(stdout, *, observed_date=None):
     saw_empty_notice = False
     non_boilerplate = 0
     for line_no, raw in enumerate(stdout.splitlines(), 1):
-        line = raw.strip()
+        line = _ANSI_CSI_RE.sub("", raw).strip()
         if not line:
             continue
         low = line.casefold()
@@ -200,16 +208,30 @@ def parse_claude_mcp_list(stdout, *, observed_date=None):
                 saw_empty_notice = True
             continue
         non_boilerplate += 1
-        match = re.match(r"^([^\s:]+):\s+(.+?)\s+-\s+(.+)$", line)
-        if not match:
+        head_match = re.match(r"^([^\s:]+):\s+(.+)$", line)
+        if not head_match:
             raise ValueError(f"unrecognized claude mcp list row at line {line_no}")
-        name, target, status_text = match.group(1), match.group(2), match.group(3)
+        name, rest = head_match.group(1), head_match.group(2)
+        status_suffix_re = re.compile(
+            r"^(?P<target>.+?)\s+-\s+(?P<status>(?:[✓✔√✗✘!⚠]\s*)?"
+            r"(?:not\s+connected|connected|disconnected|failed|error|refused|timeout|offline|"
+            r"needs\s+auth(?:entication)?|auth(?:entication)?\s+required|disabled|pending)"
+            r"(?:\s*\([^)\n]*\))?)\s*$",
+            re.IGNORECASE,
+        )
+        sm = status_suffix_re.match(rest)
+        if sm:
+            target, status_text = sm.group("target"), sm.group("status")
+        elif " - " in rest:
+            target, status_text = rest.rsplit(" - ", 1)
+        else:
+            raise ValueError(f"unrecognized claude mcp list row at line {line_no}")
         status_low = status_text.strip().casefold()
         negated_status = bool(
             re.search(r"\bnot\s+connected\b|\bdisconnect|\bfail|\berror\b|\brefused\b|\btimeout\b|\boffline\b", status_low)
         )
         connected = (not negated_status) and bool(re.fullmatch(r"(?:[✓✔√]\s*)?connected(?:\s*\([^)]*\))?", status_low))
-        marker_match = re.search(r"\((HTTP|SSE)\)", target + " " + status_text, flags=re.IGNORECASE)
+        marker_match = re.search(r"\((HTTP|SSE)(?:\s*[-,][^)]*)?\)", target + " " + status_text, flags=re.IGNORECASE)
         mcp_type = marker_match.group(1).lower() if marker_match else "stdio"
         clean_target = re.sub(r"\s*\((?:HTTP|SSE)\)\s*$", "", target.strip(), flags=re.IGNORECASE)
         descriptor = (
@@ -419,7 +441,7 @@ def _atomic_write_bytes(target_path, payload):
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(tmp_path, target)
+        atomic_replace_with_retry(tmp_path, target, replace_fn=os.replace)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise

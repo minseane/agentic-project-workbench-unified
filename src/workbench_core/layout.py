@@ -75,11 +75,12 @@ OSS_LAYOUT = RepoLayout(
 )
 
 
-def _match_layout(root_path):
+def _match_layout(root_path, *, strict_oss=False):
     if (root_path / "03_CAPABILITY_ROUTING/config").is_dir():
         return CORE_LAYOUT
     if (root_path / "config").is_dir() and (root_path / "skills").is_dir():
-        return OSS_LAYOUT
+        if not strict_oss or (root_path / "src/workbench_core").is_dir() or (root_path / "wb.py").is_file():
+            return OSS_LAYOUT
     if (root_path / "pyproject.toml").is_file() and (root_path / "src/workbench_core").is_dir():
         return OSS_LAYOUT
     return None
@@ -98,14 +99,9 @@ def detect_layout(root, *, strict=False):
 def discover_repo_root(module_file):
     """Discover the repository root cleanly for both Core and OSS layouts."""
     resolved = Path(module_file).resolve()
-    for start in (resolved.parent,):
-        cursor = start
-        for _ in range(7):
-            if _match_layout(cursor) is not None:
-                return cursor
-            if cursor.parent == cursor:
-                break
-            cursor = cursor.parent
+    for cursor in (resolved.parent, *resolved.parent.parents):
+        if _match_layout(cursor, strict_oss=True) is not None:
+            return cursor
 
     env_root = os.environ.get("WORKBENCH_ROOT")
     if env_root:
@@ -113,16 +109,15 @@ def discover_repo_root(module_file):
         if not candidate.is_dir():
             raise ValueError(f"invalid WORKBENCH_ROOT: {env_root!r}")
         env_resolved = candidate.resolve()
-        if _match_layout(env_resolved) is None:
+        if _match_layout(env_resolved, strict_oss=False) is None:
             raise ValueError(f"invalid WORKBENCH_ROOT layout: {env_root!r}")
         return env_resolved
 
-    cursor = Path.cwd().resolve()
-    for _ in range(7):
-        if _match_layout(cursor) is not None:
+    cwd = Path.cwd().resolve()
+    for cursor in (cwd, *cwd.parents):
+        if _match_layout(cursor, strict_oss=True) is not None:
             return cursor
-        if cursor.parent == cursor:
-            break
-        cursor = cursor.parent
 
-    return resolved.parents[3] if "03_CAPABILITY_ROUTING" in resolved.parts else resolved.parents[2]
+    raise ValueError(
+        "unable to locate APWU repository root; run inside an APWU workspace or set WORKBENCH_ROOT"
+    )

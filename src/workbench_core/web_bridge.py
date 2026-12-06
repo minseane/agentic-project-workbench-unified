@@ -17,6 +17,7 @@ from .linter import scan_text_for_leaks
 from .paths import (
     HEX,
     _safe_link_count,
+    atomic_replace_with_retry,
     digest,
     is_junction,
     json_bytes,
@@ -449,7 +450,7 @@ def pack_context(
             (staging_dir / f"WEB_JOB_{track}.md").write_bytes(zip_entries[f"WEB_JOB_{track}.md"])
             (staging_dir / f"{pack_id}.zip").write_bytes(zip_payload)
             (staging_dir / "WEB_PACK_RECEIPT.json").write_bytes(json_bytes(receipt_doc))
-            os.replace(staging_dir, target_dir)
+            atomic_replace_with_retry(staging_dir, target_dir, replace_fn=os.replace)
             (target_dir / ".apwu-staging").unlink(missing_ok=True)
         except BaseException:
             if staging_dir.exists():
@@ -544,6 +545,24 @@ def _read_bounded_regular_source(root_path, layout, project_id, file_path, *, ma
     if len(data) > max_bytes:
         raise ValueError(f"return artifact exceeds {max_bytes} byte limit")
     return target.name, data
+
+
+def _resolve_pack_context_rel(layout, project_id, pack_context_rel):
+    """Normalize --pack-context whether supplied as branch-relative or repo-relative under projects_dir."""
+    rel_norm = relative(pack_context_rel).as_posix()
+    branch_prefix = f"{layout.projects_dir}/{project_id}"
+    case_ins = os.name == "nt"
+    if within(rel_norm, [layout.projects_dir], case_insensitive=case_ins):
+        if not within(rel_norm, [branch_prefix], case_insensitive=case_ins) or rel_norm == branch_prefix:
+            raise ValueError("pack_context_rel cannot read another project branch")
+        repo_rel = rel_norm
+        branch_rel = rel_norm[len(branch_prefix) + 1:]
+    else:
+        branch_rel = branch_relative(rel_norm)
+        repo_rel = f"{branch_prefix}/{branch_rel}"
+    if not within(branch_rel, ["work/web_packs"], case_insensitive=case_ins):
+        raise ValueError(f"pack_context_rel must point inside {branch_prefix}/work/web_packs/: {pack_context_rel}")
+    return branch_rel, repo_rel
 
 
 def _extract_return_metadata(markdown_text):
@@ -641,9 +660,9 @@ def ingest_return(
     branch_prefix = f"{layout.projects_dir}/{project_id}"
     known_contexts = {}
     if pack_context_rel is not None:
-        ctx_rel = branch_relative(pack_context_rel)
-        if within(ctx_rel, [layout.projects_dir], case_insensitive=(os.name == "nt")) and not within(ctx_rel, [branch_prefix], case_insensitive=(os.name == "nt")):
-            raise ValueError("pack_context_rel cannot read another project branch")
+        _, ctx_rel = _resolve_pack_context_rel(layout, project_id, pack_context_rel)
+        if not contract.allows(ctx_rel):
+            raise ValueError(f"JOB scope does not allow read: {ctx_rel}")
         authorize_read(ctx_rel)
         ctx_obj = strict_json_loads(stable_read(root_path, ctx_rel, max_bytes=MAX_PACK_ZIP_BYTES)[0].decode("utf-8-sig"))
         if ctx_obj.get("project_id") != project_id:
@@ -788,7 +807,7 @@ def ingest_return(
             for mname, mbytes in raw_members.items():
                 (staging_dir / mname).write_bytes(mbytes)
             (staging_dir / "WEB_RETURN_MANIFEST.json").write_bytes(json_bytes(manifest_doc))
-            os.replace(staging_dir, target_dir)
+            atomic_replace_with_retry(staging_dir, target_dir, replace_fn=os.replace)
             (target_dir / ".apwu-staging").unlink(missing_ok=True)
         except BaseException:
             if staging_dir.exists():

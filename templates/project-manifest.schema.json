@@ -23,7 +23,7 @@
       "maxLength": 80,
       "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
       "not": {
-        "pattern": "^(?:con|prn|aux|nul|com[0-9]|lpt[0-9])$"
+        "pattern": "^(?:con|prn|aux|nul|com[0-9]|lpt[0-9]|qa|local_catalog|config|skills|presets|templates|src|tests|docs)$"
       }
     },
     "project_type": {

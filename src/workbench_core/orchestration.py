@@ -225,16 +225,31 @@ def _active(claims):
     return {key: value for key, value in claims.items() if value.expires_at > now}
 
 
+def _retained_claims(claims, links, work):
+    """Keep active leases plus any lease reserving a REVIEW task's staging paths."""
+    now = time.time()
+    review_leases = {
+        lease_id for wid, lease_id in links.items()
+        if wid in work and work[wid].state == "REVIEW"
+    }
+    return {
+        key: value for key, value in claims.items()
+        if value.expires_at > now or key in review_leases
+    }
+
+
 def _duration(seconds):
     if type(seconds) not in (float, int) or not 0 < seconds <= 86_400:
         raise ValueError("lease duration must be greater than 0 and at most one day")
 
 
-def _claim(claims, owner, paths, seconds):
+def _claim(claims, owner, paths, seconds, *, reserved_paths=()):
     _duration(seconds)
     lease = FileLease(uuid4().hex, owner, paths, time.time() + seconds)
     if any(_overlap(path, other) for path in lease.paths
            for existing in claims.values() for other in existing.paths):
+        raise ValueError("overlapping writer lease")
+    if any(_overlap(path, other) for path in lease.paths for other in reserved_paths):
         raise ValueError("overlapping writer lease")
     claims[lease.lease_id] = lease
     return lease
@@ -507,13 +522,45 @@ class TaskStore:
                 and self._dependencies_complete(item, work)
                 and all((approvals or {}).get(gate) == "APPROVED" for gate in item.approval_gates)]
 
+    def _enforce_w5_subloop_bounds(self, paths, *, integrating=False, authorize_read=None):
+        """Enforce W5 frozen deliverables immutability and causal nested regression bounds."""
+        sub = self.factory.read_w5_subloop(self.project_id)
+        if sub is None:
+            return
+        frozen = sub.get("frozen_deliverables") or []
+        for path in paths:
+            if any(_overlap(path, frel) for frel in frozen):
+                raise ValueError(
+                    f"W5 immutable deliverable guard: '{path}' overlaps frozen deliverable(s) {frozen}"
+                )
+        if not integrating or sub.get("status") != "OPEN":
+            return
+        mode = sub["mode"]
+        if mode == "sub_w1_recon":
+            for dest in paths:
+                if not within(dest, ["research", "_project"]):
+                    raise ValueError(
+                        f"W5 sub_w1_recon mode allows promoting only to research/ or _project/ (blocked: '{dest}')"
+                    )
+        elif mode == "sub_w4_audit":
+            for dest in paths:
+                if not within(dest, ["_project", "qa", "reports"]):
+                    raise ValueError(
+                        f"W5 sub_w4_audit mode allows promoting only audit artifacts to _project/, qa/, or reports/ (blocked: '{dest}')"
+                    )
+        elif mode == "full_v2_upgrade":
+            if any(not within(dest, ["research", "_project"]) for dest in paths):
+                self.factory.verify_plan_lock(self.project_id, authorize_read=authorize_read)
+
     def _validate_paths(self, paths, *, writing=False):
         for path in paths:
             self.factory.resolve_project_path(self.project_id, path)
             if writing and any(_overlap(path, reserved) for reserved in ("PROJECT.json", "tasks", "state")):
                 raise ValueError("writer paths overlap Workbench-managed state")
+        if writing:
+            self._enforce_w5_subloop_bounds(paths, integrating=False)
 
-    def add(self, item):
+    def add(self, item, *, require_plan_lock=False):
         if not isinstance(item, (Task, WorkPackage)) or item.project_id != self.project_id:
             raise ValueError("new work must be a draft for this project")
         if item.state != "DRAFT" or item.evidence:
@@ -523,6 +570,12 @@ class TaskStore:
                 workspace_lock(self.factory.root, self.lock, self.authorize) as task_lock_token:
             self.factory.ensure_active(self.project_id)
             manifest = self.factory.validate(self.project_id)
+            if (
+                require_plan_lock
+                or self.factory.is_w3_stage_active(self.project_id)
+                or self.factory.requires_w5_upgrade_plan_lock(self.project_id)
+            ):
+                self.factory.verify_plan_lock(self.project_id, authorize_read=self.authorize_read)
             if item.integrator != manifest.integrator:
                 raise ValueError("new work integrator must match the project branch integrator")
             self._validate_paths(item.allowed_reads)
@@ -560,25 +613,31 @@ class TaskStore:
                 raise
         return item
 
-    def writer(self, work_id, actor):
+    def writer(self, work_id, actor, *, require_plan_lock=False):
         """Return the typed guard required by runtime write adapters."""
-        return TaskStoreWriterGuard(self, work_id, actor)
+        return TaskStoreWriterGuard(self, work_id, actor, require_plan_lock=require_plan_lock)
 
     def transition(self, work_id, state, actor, *, approvals=None, evidence=(), lease_seconds=3600,
-                   authorize_read=_no_authorization_required):
+                   authorize_read=_no_authorization_required, require_plan_lock=False):
         slug(work_id)
         identifier(actor)
         lifecycle_lock = f"{self.prefix}/{LIFECYCLE_LOCK}"
         with workspace_lock(self.factory.root, lifecycle_lock, self.authorize), \
                 workspace_lock(self.factory.root, self.lock, self.authorize) as task_lock_token:
             self.factory.ensure_active(self.project_id)
+            reader = authorize_read if authorize_read is not _no_authorization_required else self.authorize_read
+            if state in {"READY", "CLAIMED", "IN_PROGRESS", "REVIEW", "ACCEPTED"} and (
+                require_plan_lock
+                or self.factory.is_w3_stage_active(self.project_id)
+                or self.factory.requires_w5_upgrade_plan_lock(self.project_id)
+            ):
+                self.factory.verify_plan_lock(self.project_id, authorize_read=reader)
             work, claims, links, events = self._read()
             item = work.get(work_id)
             if item is None or state not in TRANSITIONS[item.state]:
                 raise ValueError("unknown work ID or invalid state transition")
             if state == "INTEGRATED":
                 raise ValueError("only TaskStore.integrate may promote accepted work")
-            reader = authorize_read if authorize_read is not _no_authorization_required else self.authorize_read
             if item.state == "REJECTED":
                 for pending_rel in (
                     f"state/integrations/{work_id}.intent.json",
@@ -609,12 +668,75 @@ class TaskStore:
                     self.authorize(f"{self.prefix}/{path}")
             if state == "CLAIMED" and item.allowed_writes:
                 self._validate_paths(item.allowed_writes, writing=True)
-                claims = _active(claims)
+                claims = _retained_claims(claims, links, work)
                 links = {key: value for key, value in links.items() if value in claims}
-                links[work_id] = _claim(claims, actor, item.allowed_writes, lease_seconds).lease_id
-            if state in {"IN_PROGRESS", "REVIEW", "ACCEPTED"} and item.allowed_writes:
+                review_reserved = [
+                    p for wid, witem in work.items()
+                    if wid != work_id and witem.state == "REVIEW"
+                    for p in witem.allowed_writes
+                ]
+                links[work_id] = _claim(
+                    claims, actor, item.allowed_writes, lease_seconds, reserved_paths=review_reserved
+                ).lease_id
+            if state in {"IN_PROGRESS", "REVIEW"} and item.allowed_writes:
                 if links.get(work_id) not in _active(claims):
                     raise ValueError("active writer lease required")
+            if state == "ACCEPTED" and item.allowed_writes:
+                lease_id = links.get(work_id)
+                active_claims = _active(claims)
+                if lease_id not in active_claims:
+                    # Allow REVIEW -> ACCEPTED after 1h lease expiry iff staging remained reserved,
+                    # no other active claim overlaps, and all declared outputs have verified SHA-256 evidence.
+                    retained = claims.get(lease_id)
+                    if (
+                        retained is None
+                        or retained.owner != item.owner
+                        or retained.paths != item.allowed_writes
+                    ):
+                        raise ValueError("active writer lease required")
+                    if any(
+                        _overlap(path, other)
+                        for path in item.allowed_writes
+                        for cid, claim in active_claims.items()
+                        if cid != lease_id
+                        for other in claim.paths
+                    ):
+                        raise ValueError("overlapping active writer lease blocks acceptance")
+                    ev_paths = {entry.path for entry in item.evidence}
+                    for wpath in item.allowed_writes:
+                        target = self.factory.resolve_project_path(self.project_id, wpath)
+                        if not target.exists():
+                            raise ValueError(
+                                f"acceptance after lease expiry requires existing output for allowed_write: {wpath}"
+                            )
+                        if target.is_file():
+                            if wpath not in ev_paths:
+                                raise ValueError(
+                                    f"acceptance after lease expiry requires evidence for file: {wpath}"
+                                )
+                        elif target.is_dir():
+                            disk_files = set()
+
+                            def _walk_err(exc):
+                                raise ValueError(f"cannot inspect staging directory {wpath}: {exc}") from exc
+
+                            for cur_dir, dirnames, filenames in os.walk(target, followlinks=False, onerror=_walk_err):
+                                cur_p = Path(cur_dir)
+                                for dname in list(dirnames):
+                                    sub_rel = (cur_p / dname).relative_to(self.factory.root / self.prefix).as_posix()
+                                    self.factory.resolve_project_path(self.project_id, sub_rel)
+                                for fname in filenames:
+                                    f_rel = (cur_p / fname).relative_to(self.factory.root / self.prefix).as_posix()
+                                    self.factory.resolve_project_path(self.project_id, f_rel)
+                                    disk_files.add(f_rel)
+                            covered = {p for p in ev_paths if within(p, [wpath])}
+                            if not disk_files or disk_files != covered:
+                                raise ValueError(
+                                    "acceptance after lease expiry requires evidence matching every file under "
+                                    f"directory allowed_write: {wpath}"
+                                )
+                        else:
+                            raise ValueError(f"unsupported allowed_write target type: {wpath}")
             if evidence and state != "REVIEW":
                 raise ValueError("evidence is submitted only for review")
             if state == "REVIEW":
@@ -638,7 +760,7 @@ class TaskStore:
             return updated
 
     def integrate(self, work_id, actor, promotion, *, approvals=None,
-                  authorize_read=_no_authorization_required):
+                  authorize_read=_no_authorization_required, require_plan_lock=False):
         """Promote verified staging outputs; only the declared integrator can publish them."""
         slug(work_id)
         identifier(actor)
@@ -650,6 +772,13 @@ class TaskStore:
             # Lifecycle and task locks are held together. A concurrent SUSPENDED /
             # ARCHIVED transition cannot race between this check and publication.
             self.factory.ensure_active(self.project_id)
+            reader = authorize_read if authorize_read is not _no_authorization_required else self.authorize_read
+            if (
+                require_plan_lock
+                or self.factory.is_w3_stage_active(self.project_id)
+                or self.factory.requires_w5_upgrade_plan_lock(self.project_id)
+            ):
+                self.factory.verify_plan_lock(self.project_id, authorize_read=reader)
             work, claims, links, events = self._read()
             item = work.get(work_id)
             if item is None or actor != item.integrator:
@@ -664,6 +793,7 @@ class TaskStore:
                 raise ValueError("promotion map must cover every verified staging output exactly once")
             destinations = [branch_relative(value) for value in promotion.values()]
             self._validate_integration_destinations(destinations, writing=True)
+            self._enforce_w5_subloop_bounds(destinations, integrating=True, authorize_read=reader)
             prefix = self.prefix
             reader = authorize_read if authorize_read is not _no_authorization_required else self.authorize_read
             intent_rel = f"{prefix}/state/integrations/{work_id}.intent.json"
@@ -1106,10 +1236,11 @@ class TaskStore:
 class TaskStoreWriterGuard:
     """Non-duck-typed context manager for a live task-owned runtime write lease."""
 
-    def __init__(self, store, work_id, actor):
+    def __init__(self, store, work_id, actor, *, require_plan_lock=False):
         self.store = store
         self.work_id = work_id
         self.actor = actor
+        self.require_plan_lock = bool(require_plan_lock)
         self._manager = self._hold()
 
     @contextmanager
@@ -1121,6 +1252,12 @@ class TaskStoreWriterGuard:
         with workspace_lock(store.factory.root, lifecycle_lock, store.authorize), \
                 workspace_lock(store.factory.root, store.lock, store.authorize) as task_lock_token:
             store.factory.ensure_active(store.project_id)
+            if (
+                self.require_plan_lock
+                or store.factory.is_w3_stage_active(store.project_id)
+                or store.factory.requires_w5_upgrade_plan_lock(store.project_id)
+            ):
+                store.factory.verify_plan_lock(store.project_id, authorize_read=store.authorize_read)
             work, claims, links, _ = store._read()
             item = work.get(self.work_id)
             lease = _active(claims).get(links.get(self.work_id))
@@ -1160,9 +1297,14 @@ class FileClaimRegistry:
             for path in paths:
                 store.authorize(f"{store.prefix}/{path}")
             work, claims, links, events = store._read()
-            claims = _active(claims)
+            claims = _retained_claims(claims, links, work)
             links = {key: value for key, value in links.items() if value in claims}
-            lease = _claim(claims, owner, paths, seconds)
+            review_reserved = [
+                p for witem in work.values()
+                if witem.state == "REVIEW"
+                for p in witem.allowed_writes
+            ]
+            lease = _claim(claims, owner, paths, seconds, reserved_paths=review_reserved)
             store._save(work, claims, links, events, lock_token=task_lock_token)
         return lease
 

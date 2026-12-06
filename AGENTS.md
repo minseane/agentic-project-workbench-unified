@@ -1,20 +1,20 @@
 # AGENTS.md — Agentic Project Workbench Unified (`APWU`)
 
 ## 1. Purpose & Engineering Standard
-**Agentic Project Workbench Unified (`APWU`)** (`src/workbench_core/`, launcher `wb.py` — Layer-2 identifiers kept stable) is a lightweight, zero-dependency Python 3.11–3.13 starter harness for multi-project AI agent workflows.
+**Agentic Project Workbench Unified (`APWU`)** (`src/workbench_core/`, launcher `wb.py` — Layer-2 identifiers kept stable) is a lightweight, zero-dependency Python 3.11–3.15 starter harness for multi-project AI agent workflows.
 - **Principle:** Practical, maintainable, deterministic control over agent routing, skill integrity, workspaces, and QA verification.
 - **Zero-dependency core:** Everything in `src/workbench_core/` runs strictly on the Python standard library (`dependencies = []`). Optional scripts under `skills/third-party/*/scripts/` belong to their upstream skill ecosystems.
 - **Four-Surface Discipline (`config/harness_surfaces.json`):** Keep `LOCKED`, `EDITABLE`, `APPEND_ONLY`, and `HUMAN_CONTROLLED` boundaries intact. Never modify `LOCKED` surfaces without explicit job authorization.
 
 ## 2. Repository Map
 - `wb.py`: Zero-`PYTHONPATH` CLI launcher for Windows, macOS, and Linux (`python -B wb.py ...`).
-- `src/workbench_core/`: Deterministic CLI, skill router, hash-checked loader, ledger, linter (`L01–L08` + README hygiene), doctor, project factory, runtime adapters, and optional Web-AI context bridge (`web_bridge.py`).
+- `src/workbench_core/`: Deterministic CLI, skill router (`mechanisms.json` tie-breaking), hash-checked loader, ledger, linter (`L01–L08` + README hygiene), Living Evolution Radar (`evolution.py`), doctor (`--check-update`, `--check-workspaces`), project factory, runtime adapters, and optional Web-AI context bridge (`web_bridge.py`).
 - `config/`: Neutral host/MCP/CLI registries (`*.local.json` overrides are git-ignored), runtime profiles, and surface rules.
 - `skills/core/` & `skills/third-party/`: AGPL-3.0 core skills + verified open-source packs (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, `AGPL-3.0` with explicit `LICENSE` files; `CC-BY-NC` and unlicensed repos blocked).
 - `skills/curated_skill_sources.json`: Manifest for syncing optional external skill packs into `skills/local_catalog/` via `python -B wb.py skills-sync`.
 - `templates/`, `presets/`, & `workspaces/`: 5 structural templates, 3-layer `PDP` lifecycle presets (`presets/INDEX.md`), and isolated workspaces (`workspaces/` is git-ignored except `.gitkeep`).
 - `.agents/skills/apwu-new/SKILL.md` & `.opencode/commands/apwu-new.md`: Thin `/apwu-new` onboarding projections generated from `docs/new-onboarding.md`.
-- `docs/`: [New Onboarding](docs/new-onboarding.md), [User Guide (EN)](docs/user-guide.md), [User Guide (VI)](docs/user-guide.vi.md), [Execution Rhythm](docs/execution-rhythm.md), [Architecture](docs/architecture.md), [Communication Protocol](docs/communication-protocol.md), [Publishing & Platform Guide](docs/publishing/INDEX.md), [Extension Guide](docs/extension-guide.md), [QA Funnel](docs/qa-funnel.md), and [Vietnamese README](docs/readme.vi.md).
+- `docs/`: [New Onboarding](docs/new-onboarding.md), [User Guide (EN)](docs/user-guide.md), [User Guide (VI)](docs/user-guide.vi.md), [Execution Rhythm](docs/execution-rhythm.md), [Evolution Radar](docs/evolution-radar.md), [Architecture](docs/architecture.md), [Communication Protocol](docs/communication-protocol.md), [Publishing & Platform Guide](docs/publishing/INDEX.md), [Extension Guide](docs/extension-guide.md), [QA Funnel](docs/qa-funnel.md), and [Vietnamese README](docs/readme.vi.md).
 
 ## 3. Operating Rules for AI Agents
 1. Read `AGENTS.md` and `docs/architecture.md` before changing engine code or config registries; read `docs/new-onboarding.md` before running `/new` or `/apwu-new`.

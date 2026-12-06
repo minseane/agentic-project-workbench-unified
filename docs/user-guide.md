@@ -12,7 +12,7 @@ Welcome to **Agentic Project Workbench Unified (`APWU`)** (`wb.py` / `workbench_
 
 ## 1. Clean-Clone Setup & Verification
 
-Requirements: **Python 3.11–3.13** (`0` third-party Python dependencies required for the core).
+Requirements: **Python 3.11–3.15** (`0` third-party Python dependencies required for the core).
 
 ```bash
 git clone https://github.com/minseane/agentic-project-workbench-unified.git
@@ -21,7 +21,7 @@ python -B wb.py --json doctor
 python -B wb.py --json verify-core --portable
 ```
 
-- `doctor` checks Python version, path length warnings on Windows, active host detection (`detected_host` / `detected_host_source`), lint status, and QA fallback availability without spending LLM tokens. Pass `--check-update` (`python -B wb.py --json doctor --check-update`) for an opt-in read-only check for newer GitHub releases and tailored Git vs Release ZIP upgrade instructions (`0` silent network calls; see [UPGRADE.md](../UPGRADE.md)).
+- `doctor` checks Python version, path length warnings on Windows, active host detection (`detected_host` / `detected_host_source`), lint status, passive Evolution Radar cadence (`evolution_radar`), and QA fallback availability without spending LLM tokens. Pass `--check-update` (`python -B wb.py --json doctor --check-update`) for an opt-in read-only check for newer GitHub releases (`0` silent network calls; see [UPGRADE.md](../UPGRADE.md)), or `--check-workspaces` to inspect dangling `work/staging/` directories, expired `FileLease`s, and extra git worktrees.
 - `verify-core --portable` runs `lint (L01–L08) -> validate (95 skills) -> doctor -> unittest` cleanly on a fresh clone.
 - Optional: run `python -B wb.py --json sync-capabilities --dry-run --include-utilities` to preview local ADE CLIs and optional non-AI utilities (`nlm`, `pandoc`, `rg`) without modifying tracked files.
 
@@ -91,11 +91,11 @@ Browse [presets/INDEX.md](../presets/INDEX.md) for lifecycle guidance (`PDL-5W`)
 
 - **Transparent `--host`:** Pass `--host <ade>` or set `WORKBENCH_HOST=<ade>`; otherwise `wb.py` auto-detects recognized ADE env vars or warns visibly with `HOST_FALLBACK_UNSPECIFIED`.
 - **Skill Routing & `NO_MATCH`:** Translate non-English requests into concise English technical keywords before `python -B wb.py --json route "<query>"`. If `route` returns `NO_MATCH`, browse `skills/registry/skills_catalog_compact.json` and retry with an exact skill ID rather than weakening thresholds.
-- **Continuous Learning (`CSE`) & Two-Way Exchange (`W5`):** Record `Issue` -> `Lesson` -> `Candidate` -> `Approved Work` in `workspaces/<id>/_project/registers/*.md` and keep `_project/state.md` current for clean session handoffs. Research target deployment platforms (GitHub, Web/SaaS, Play Store/App Store, Desktop/CLI, Science, Enterprise) early in `W1` via [docs/publishing/INDEX.md](publishing/INDEX.md); upgrade safely via [UPGRADE.md](../UPGRADE.md) (`workspaces/` & `config/*.local.json` stay untouched; `_project/pdp.json` supports `2-Way Update Preview`) and contribute fixes via [CONTRIBUTING.md](../CONTRIBUTING.md) & [github-publishing-and-community.md](publishing/github-publishing-and-community.md).
+- **Continuous Learning (`CSE`), 3-Level `W5` Maintenance (`project reopen`), Cross-Preset Mixins (`--mixin`) & Living Evolution Radar:** Record `Issue` -> `Lesson` -> `Candidate` -> `Approved Work` in `workspaces/<id>/_project/registers/*.md`. At `W5`, pick the smallest proportionate level without touching frozen `deliverables/v1`: **Level 1 `Micro-Fix`** (`0` ceremony), **Level 2 `W5 Mini-Loop`**, or **Level 3 `Nested Regression`** (`python -B wb.py --json project reopen <id> --mode <sub_w1_recon|sub_w4_audit|full_v2_upgrade> --job <JOB> --gate <GATE>`). Hybrid projects may declare up to 2 cross-preset formulas (`--mixin <preset>:<primitive>`) in `_project/pdp.json`. Check Evolution Radar cadence offline via `python -B wb.py --json evolution-status`, snooze/disable with `evolution-toggle`, scan bounded Git (`<last_sha>..HEAD`, optional `--include-dirty`) or ZIP deltas with `evolution-diff`, and record decisions atomically (`Snapshot -> Ledger -> Watermark`, `DECISION_LEDGER.md <= 150L`) with `evolution-record` (see [docs/evolution-radar.md](evolution-radar.md)). Research target deployment platforms early in `W1` via [docs/publishing/INDEX.md](publishing/INDEX.md); upgrade safely via [UPGRADE.md](../UPGRADE.md) and contribute fixes via [CONTRIBUTING.md](../CONTRIBUTING.md) & [github-publishing-and-community.md](publishing/github-publishing-and-community.md).
 
 ---
 
 ## 6. Shipped & Verified vs Planned
 
-- **Shipped & verified (`v1.4.0`):** `wb.py` / `workbench_core` stdlib engine (`verify-core`, `doctor`, `route`, `load`, `project`, `pack-context`, `ingest-return`, `skills-sync`, `sync-capabilities`), Step 0 `/apwu-new` + `research/00_onboarding_recon.md` + atomic `project ready` + `project lock-plan`, `95` verified OSS skills, **all `5` deep `PDP` presets (`domain-workflow`, `research`, `software-tool`, `desktop-web-app`, `automation`)**, Web-AI offline bridge behind Dual Group `D` lock, neutral config-driven `runtime_profiles.json` + `xhigh` support, `7`-Intent communication protocol, human-first README EN/VI hygiene check, and `verify-core --portable`.
+- **Shipped & verified (`v1.4.1`):** `wb.py` / `workbench_core` stdlib engine for **Python 3.11–3.15** (`verify-core`, `doctor [--check-update] [--check-workspaces]`, `route`, `load`, `project [create --mixin | ready | lock-plan | reopen]`, `pack-context`, `ingest-return`, `skills-sync`, `sync-capabilities`, `evolution-status`, `evolution-toggle`, `evolution-diff`, `evolution-record`), Step 0 `/apwu-new` (`W5_EXISTING_DISPATCH`) + `research/00_onboarding_recon.md` + atomic `project ready` + `project lock-plan` + `W5` 3-Level Causal Nested Regression, `95` verified OSS skills + OSS `mechanisms.json` tie-breaking, **all `5` deep `PDP` presets + Cross-Preset Mixins (`<= 2`)**, opt-out Living Evolution Radar, Web-AI offline bridge behind Dual Group `D` lock, neutral config-driven `runtime_profiles.json`, `7`-Intent communication protocol, human-first README EN/VI showcase with Mermaid/Terminal preview, and `verify-core --portable`.
 - **Open roadmap:** Additional verified OSS skill packs, IDE projections for emerging coding assistants, and real-world cross-project workflow polish.

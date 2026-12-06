@@ -190,13 +190,14 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
             row for row in sync_capabilities.cli_probe_specs(os_name="posix", include_utilities=True)
             if row[3] == "domain_utility"
         ]
-        self.assertEqual({row[1] for row in util_specs}, {"nlm", "pandoc", "rg", "uv", "ffmpeg", "yt-dlp"})
+        self.assertEqual({row[1] for row in util_specs}, {"nlm", "pandoc", "rg", "uv", "ffmpeg", "yt-dlp", "graphify"})
 
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("## [1.4.1]", changelog)
         self.assertIn("## [1.4.0]", changelog)
         self.assertIn("## [1.3.1]", changelog)
         self.assertIn("## [1.3.0]", changelog)
-        self.assertIn('version = "1.4.0"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertIn('version = "1.4.1"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
         for rel in ("README.md", "docs/readme.vi.md", "docs/user-guide.md", "docs/user-guide.vi.md"):
             content = (ROOT / rel).read_text(encoding="utf-8")

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import threading
@@ -289,7 +290,8 @@ _SAFE_ENV = frozenset({
     "LANG", "TERM", "NO_COLOR", "CI", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
     "XDG_CACHE_HOME", "XDG_STATE_HOME", "CODEX_HOME", "ANTIGRAVITY_HOME",
     "GEMINI_CLI_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
-    "CURL_CA_BUNDLE",
+    "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "CLAUDE_CONFIG_DIR",
+    "PYTHONUTF8", "PYTHONIOENCODING", "NO_COLOR",
 })
 
 
@@ -583,8 +585,40 @@ class _RuntimeAdapter:
             raw_workspace=self._raw_workspace,
         )
 
+    @staticmethod
+    def _terminate_process_tree(proc):
+        # Always attempt group/tree termination even if direct parent already exited
+        # while a grandchild still holds stdout/stderr pipes open.
+        if os.name == "nt":
+            try:
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                    shell=False,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    timeout=2,
+                    check=False,
+                )
+            except (OSError, subprocess.SubprocessError):
+                pass
+        else:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (OSError, ProcessLookupError):
+                pass
+        if proc.poll() is None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+
     def _run_streaming(self, exec_args, target, stdin, env, on_line):
         deadline = time.monotonic() + self.timeout
+        popen_kwargs = {}
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
         proc = subprocess.Popen(
             exec_args,
             cwd=target,
@@ -596,6 +630,7 @@ class _RuntimeAdapter:
             encoding="utf-8",
             errors="replace",
             env=env,
+            **popen_kwargs,
         )
         out_chunks, err_chunks = [], []
         callback_errors = []
@@ -621,8 +656,10 @@ class _RuntimeAdapter:
                             on_line(channel, line)
                         except BaseException as exc:
                             callback_errors.append(exc)
-                            proc.kill()
+                            self._terminate_process_tree(proc)
                             break
+            except (OSError, ValueError):
+                pass
             finally:
                 try:
                     stream_obj.close()
@@ -645,22 +682,31 @@ class _RuntimeAdapter:
                 if thread.is_alive():
                     raise subprocess.TimeoutExpired(exec_args, self.timeout)
         except subprocess.TimeoutExpired:
-            proc.kill()
+            self._terminate_process_tree(proc)
             try:
                 proc.wait(timeout=0.5)
             except subprocess.TimeoutExpired:
                 pass
             pairs = ((t_in, proc.stdin), (t_out, proc.stdout), (t_err, proc.stderr))
-            for thread, _ in pairs:
-                thread.join(timeout=0.1)
-            for thread, stream_obj in pairs:
-                if stream_obj is not None and not thread.is_alive():
+            for _, stream_obj in pairs:
+                if stream_obj is not None:
                     try:
                         stream_obj.close()
                     except OSError:
                         pass
+            for thread, _ in pairs:
+                thread.join(timeout=0.2)
             raise TimeoutError("native runtime exceeded the configured timeout") from None
         if callback_errors:
+            self._terminate_process_tree(proc)
+            for stream_obj in (proc.stdin, proc.stdout, proc.stderr):
+                if stream_obj is not None:
+                    try:
+                        stream_obj.close()
+                    except OSError:
+                        pass
+            for thread in (t_in, t_out, t_err):
+                thread.join(timeout=0.2)
             raise callback_errors[0]
         return RuntimeResult(proc.returncode, "".join(out_chunks), "".join(err_chunks))
 
@@ -707,6 +753,8 @@ class _RuntimeAdapter:
                     or write_guard.work_id.casefold() != parts[4].casefold()):
                 raise ValueError("TaskStore writer guard project, root or task does not match the runtime JOB scope")
             with write_guard as lease_paths:
+                if contract.intent.strip().upper() in {"W3_BUILD", "BUILD_W3"}:
+                    guard_store.factory.verify_plan_lock(guard_store.project_id)
                 projects_cf = self._workspace_projects_dir().casefold()
                 branch_scope = "/".join(parts[2:]) if parts[0].casefold() == projects_cf else workspace_rel
                 if (not isinstance(lease_paths, (tuple, list)) or not lease_paths
@@ -748,7 +796,7 @@ class AntigravityCLIAdapter(_RuntimeAdapter):
     def _prompt(self, command, prompt):
         # Keep the first argument non-option-like and avoid Windows CreateProcess
         # command-line limits; Codex receives its prompt through stdin instead.
-        bounded = "Task request:\\n" + prompt
+        bounded = "Task request:\n" + prompt
         if len(bounded.encode("utf-16-le")) // 2 > 20_000:
             raise ValueError("Antigravity prompt exceeds the safe Windows command-line budget")
         return [*command, bounded], ""

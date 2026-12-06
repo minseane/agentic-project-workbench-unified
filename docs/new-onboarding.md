@@ -27,6 +27,7 @@ Before running any probe or bootstrap, classify the request:
 - **`NEW_PROJECT`:** Greenfield project -> collect user intake -> Stage 1 Tool Discovery -> **Onboarding Gate 1** -> Stage 2 `project create --bootstrap --approve-gate1`.
 - **`RECONFIGURE_EXISTING`:** Adopt or reconfigure an existing repo/folder -> collect user intake -> Stage 1 -> **Onboarding Gate 1** -> Stage 2 scaffolds the APWU control branch and binds the adopted repo/folder path + actual current `PDL-5W` stage in `<branch>/_project/state.md`, `<branch>/research/00_onboarding_recon.md`, and `JOB_BOOTSTRAP_<id>.json` without an artificial `W1` restart.
 - **`AUDIT_ONLY`:** Strictly read-only audit/review -> `0` writes, skip Stage 2 `project create`.
+- **`W5_EXISTING_DISPATCH`:** If `/apwu-new` is invoked on a branch already at `W5` with existing `deliverables/v1`, **never** re-bootstrap or overwrite it — automatically route to the **3-Level `W5` Lifecycle Dispatcher** (`Micro-Fix` | `W5 Mini-Loop` | `Nested Regression` via `project reopen`, §3.2), unless the user explicitly asks to spin off a separate standalone Repo #2.
 - **`AMBIGUOUS_STOP`:** Bare `/new`, `/apwu-new`, `$apwu-new`, `@apwu-new`, or missing **per-project minimum intake** (Items `2`, `3`, and `4a` below; Item `1` Active ADE is auto-detected via `doctor` after intake, while Item `4b` machine preferences are reused on `/new 2+` without triggering `AMBIGUOUS_STOP`) -> **STOP and ask plainly FIRST (`[FACTUAL INTAKE]` with 1 concrete example) — BEFORE running `doctor`, `sync-capabilities --dry-run`, or any online lookup**.
 
 Collect **per-project minimum intake** (`1` + `2` + `3` + `4a`) cleanly on first contact, plus `4b` on `/new 1`:
@@ -63,7 +64,7 @@ Before requesting **Gate 1**, summarize and confirm groups `A–D` (using `docs/
 - **`A1` Intent & Outcome:** Core objective, deliverables, and measurable acceptance criteria.
 - **`A2` Starting Point & Boundaries:** Greenfield vs existing repo adoption, `project_id`, `project_type` (`software-tool` | `desktop-web-app` | `automation` | `research` | `domain-workflow`), read/write boundaries, and explicit `OUT_OF_SCOPE` items.
 - **`A3` Constraints & Sensitive Data:** Runtime/dependency rules, privacy/PII constraints, and restricted corpora/directories.
-- **`B` Environment, ADE, Tools & PDP:** Detected/selected `--host`, verified vs declared capabilities (`DECLARED`/`CONFIGURED` != `AVAILABLE`; `UNKNOWN` != `UNAVAILABLE`), `domain_utility` CLIs (`nlm`, `pandoc`, `rg`, etc.), Non-ADE domain tools, and candidate PDP/skill lane.
+- **`B` Environment, ADE, Tools & PDP:** Detected/selected `--host`, verified vs declared capabilities (`DECLARED`/`CONFIGURED` != `AVAILABLE`; `UNKNOWN` != `UNAVAILABLE`), `domain_utility` CLIs (`nlm`, `pandoc`, `rg`, etc.), Non-ADE domain tools, and candidate primary `PDP`/skill lane + optional **`borrowed_mixins`** (`1 Primary + <= 2 Task-Scoped Mixins` via `--mixin <preset>:<primitive>` in `_project/pdp.json`).
 - **`C` Working Mode & QA Level:** Single-writer/integrator ownership, preliminary 5-Axis Size, `PDL-5W` starting stage, and Tier 0 / Tier 1 / Tier 2 QA expectations.
 - **`D` Write, Install, Cost & Data-Egress Authority:** Explicit approval for workspace creation, initial `JOB`, any tool/CLI usage, and **explicit Data-Egress approval** before sending private files/sources/code to any external or cloud CLI/Web-AI (`nlm source add`, `pack-context`).
 
@@ -82,7 +83,7 @@ Before requesting **Gate 1**, summarize and confirm groups `A–D` (using `docs/
 ### 2.1 Non-Circular Bootstrap, `00_onboarding_recon.md` & Transparent `--host`
 - After Gate 1 approval, scaffold Layer 1 fixed APWU workspace files + `research/00_onboarding_recon.md` + initial `JOB` contract atomically:
   ```text
-  project create <project_id> --type <project_type> --name "<Name>" --objective "<Objective>" --owner <owner> --integrator <integrator> --bootstrap --approve-gate1 [--pdp <pdp_id>] [--comm-mode "..."]
+  project create <project_id> --type <project_type> --name "<Name>" --objective "<Objective>" --owner <owner> --integrator <integrator> --bootstrap --approve-gate1 [--pdp <pdp_id>] [--mixin <preset>:<primitive>] [--comm-mode "..."]
   ```
   - Refuses execution unless `--approve-gate1` is explicitly supplied.
   - Registers new user projects into git-ignored local registry (`config/project_registry.local.json`) by default (`--track-registry` opt-in).
@@ -91,7 +92,7 @@ Before requesting **Gate 1**, summarize and confirm groups `A–D` (using `docs/
 - **Capability Discovery, Transparent `--host` & Router `NO_MATCH`:** Run `sync-capabilities --dry-run --include-utilities` when needed; `--host` resolves `--host` -> `WORKBENCH_HOST` -> ADE env -> `LEGACY_FALLBACK_UNSPECIFIED` (`HOST_FALLBACK_UNSPECIFIED`). On `route` `NO_MATCH`, translate intent to concise English technical keywords and inspect the compact catalog (`skills_catalog_compact.json`) without weakening thresholds.
 
 ### 2.2 CLI vs MCP Selection Rule & Non-AI Utility CLI Guard
-- **`cli_registry` Role Taxonomy:** `agent_runtime` (`agy`, `claude`, `codex`, `opencode`, `code`), `system_base` (`python`, `node`, `npm`, `git`, `gh`, `openspec`, `docker`, `pytest`), `domain_utility` (`nlm`, `pandoc`, `rg`, `uv`, `ffmpeg`, `yt-dlp`).
+- **`cli_registry` Role Taxonomy:** `agent_runtime` (`agy`, `claude`, `codex`, `opencode`, `code`), `system_base` (`python`, `node`, `npm`, `git`, `gh`, `openspec`, `docker`, `pytest`), `domain_utility` (`nlm`, `pandoc`, `rg`, `uv`, `ffmpeg`, `yt-dlp`, `graphify`).
 - **CLI vs MCP Selection Rule:** Prefer **CLI + thin `SKILL.md`** for local files and multi-document pipelines (`4x–32x` context savings); choose **MCP** for OAuth delegation, shell-less hosts, or typed UI schemas.
 - **Utility CLI Safety Guard:** Every `domain_utility` CLI stays project-optional (`optional`); cloud uploads (`nlm source add`) require explicit Group `D` Data-Egress consent and native CLI auth (`nlm login`) with zero credentials in the repo.
 
@@ -115,4 +116,4 @@ Close strictly as **`READY`**, **`READY_WITH_LIMITATIONS`** (optional limitation
 ### 3.2 `CSE` Capture, Outbound / Return Packets & `W5` Mini-Loop
 - **`CSE` (`_project/registers/`):** Record `Issue` -> `Lesson` -> `Candidate` -> `Approved Work`; validate `1` positive + unseen edge without weakening `LOCKED` tests; promote upstream to Core only on `>=2` project types, real observed pain + anti-bloat, upstream maintainer approval, and full `unittest` PASS.
 - **Outbound / Return Packet:** Pin baseline commit/hashes; require `DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT`, `PASS | FAIL | UNTESTED`, touched files + hashes, `[TRIED & FAILED]`, and separated `CANDIDATE_IDEAS (Max 1–3)`.
-- **`W5` Mini-Loop (6 steps):** (1) Intake & Triage, (2) Impact & Boundary Check, (3) Minimal Surgical Fix, (4) Regression & QA Funnel + `docs-sync-audit`, (5) Register & State Sync, (6) Release / Handoff (`DONE / UNTESTED / NEEDS INPUT`).
+- **`W5` 3-Level Lifecycle (`Micro-Fix` | `W5 Mini-Loop` | `Nested Regression`):** Keep shipped `deliverables/v1` immutable (`project reopen <id> --mode <micro_fix|mini_loop|sub_w1_recon|sub_w4_audit|full_v2_upgrade>`): **(1) Level 1 `Micro-Fix`** (single obvious leaf fix: update `_project/state.md` -> fix -> Tier 0 verify -> `DONE`, `0` ceremony); **(2) Level 2 `W5 Mini-Loop` (`Size S/M`, 6 steps):** Intake -> Blast-Radius -> Minimal Surgical Fix -> Regression & QA Funnel + `docs-sync-audit` -> `CSE` (`lessons.md`) -> Patch release (`v1.x.y`); **(3) Level 3 `Nested Regression` (`Size L/XL`):** standalone `sub_w1_recon` (Delta Recon) or `sub_w4_audit` (Deep Audit) directly from `W5`, OR causally locked `full_v2_upgrade` (`Sub-W1` recon -> `Sub-W2` fresh `project lock-plan` -> `Sub-W3` staging build -> `Sub-W4` QA -> `deliverables/v2`), plus at most 1 passive `evolution-status` reminder when `DUE` (`docs/evolution-radar.md`).

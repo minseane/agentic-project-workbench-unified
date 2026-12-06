@@ -4,6 +4,6 @@
 *.json text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
-skills/** -text
 LICENSE text eol=lf
 LICENSE.txt text eol=lf
+skills/third-party/** -text -eol

@@ -15,7 +15,7 @@
 |---|---|---|---|---|---|
 | `research/source_inventory.csv` | Authoritative corpus ledger tracking per-source state, hashes, and byte/page ranges | Tier 3 / Lead | `W1` | `DATA` (`research/**`) | 100% discovered sources logged; missing/unreadable paths flagged explicitly |
 | `research/method.md` | Research questions, inclusion/exclusion rules, `Feasibility Probe` outcomes, and taxonomy | Main Orchestrator | `W1–W2` | `DATA` (`research/**`) | Reviewed by Blind Critic (`steelman-then-break`) and locked at `W2 Plan Lock` |
-| `research/notes/<batch>.md` | Page/section/line-anchored extraction notes for bounded reading batches | Tier 2/3 Workers | `W3` | `DATA` (`research/**`) | Zero fabricated citations; explicit `observed` vs `inferred` tags + source hashes |
+| `research/notes/<batch>.md` | Page/section/line-anchored extraction notes (`L0/L1/L2` granularity) for bounded reading batches | Tier 2/3 Workers | `W3` | `DATA` (`research/**`) | Zero fabricated citations; explicit `observed`/`EXTRACTED` vs `inferred`/`INFERRED` tags + source hashes |
 | `research/claim_audit.csv` | Claim-to-evidence verification table linking every finding to primary source anchors | Audit Worker / Lead | `W4` | `DATA` (`research/**`) | 100% key claims verified against quotes/hashes; unresolved conflicts surfaced |
 | `deliverables/research_brief.md` | Decision-ready synthesis report with scope limits, counter-evidence, and bibliography | Main Orchestrator | `W4–W5` | `DATA` (`deliverables/**`) | Passes Tier 0 checks, `docs-sync-audit`, and blind citation/logic QA |
 
@@ -55,7 +55,8 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
 - **`W3` Extraction & `Tier 1/2/3` Delegation (`Static Top -> Dynamic Bottom`):**
   - **`Tier 1` (`CRITICAL_CORE`, Main Orchestrator):** Authors `research/method.md`, adjudicates cross-source conflicts, and integrates `deliverables/research_brief.md` via `TaskStore.integrate()`.
   - **`Tier 2` (`STANDARD_MODULE`, Executors / `inherit` Subagents):** Builds bounded extraction/indexing scripts inside `work/staging/<task_id>/` under `JOB` allowlists.
-  - **`Tier 3` (`SUPPORT / RESEARCH`, Parallel Fan-Out `3–5` max, zero sub-spawning):** Reads `100+` file batches into `research/notes/<batch>.md` + runs deterministic Python counters.
+  - **`Tier 3` (`SUPPORT / RESEARCH`, Parallel Fan-Out `3–5` max, zero sub-spawning):** Reads `100+` file batches using **3-Tier Context Granularity (`L0` abstract -> `L1` headings/claims -> `L2` raw source)** and **Extract Once, Transform Many** into `research/notes/<batch>.md` + runs deterministic Python counters.
+  - **Dialectical Synthesis & Provenance Tagging:** Surface contradicting primary sources side by side (`Thesis vs Antithesis -> Verified Synthesis`) and tag every claim explicitly as `observed`/`EXTRACTED` vs `inferred`/`INFERRED`.
   - **3-Mode Multi-ADE Delegation:** Mode A (native subagents on disjoint staging/note paths), Mode B (read-only external CLIs in `W1`/`W4`, staging-scoped in `W3`), Mode C (sequential Waves + user-opened `[OUTBOUND / RETURN PROMPT]`).
   - **Batch Recovery & Guardrails:** Use `checkpoint create`/`resume` to catch mid-batch file drift; record `[TRIED & FAILED]` in `_project/registers/lessons.md` if hitting `Fix-Loop Cap = 2`.
 - **`CANDIDATE_IDEAS` 3-Gate Filter (`I1–I3`):**
@@ -81,7 +82,7 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
 |---|---|---|
 | Citation & Literate Docs | `Zotero`, `Jupyter`, `Quarto` | Export sample BibTeX/CSL; render minimal `.ipynb`/`.qmd` cleanly |
 | Quantitative & Scientific | `NumPy`, `SciPy`, `ASE`, `RDKit`, `Pymatgen` | Run deterministic calculation/structure parse on 1 fixture |
-| Text, PDF & OCR | `pdfplumber`, local OCR, `pandoc`, `rg` (`ripgrep`) | Extract 1 multi-column/scanned page + verify search latency |
+| Text, PDF & OCR | `pdfplumber`, local OCR, `pandoc`, `rg` (`ripgrep`), stdlib `sqlite3 FTS5` | Extract 1 multi-column/scanned page; probe `CREATE VIRTUAL TABLE temp._fts_probe USING fts5(x)` before building an offline BM25 note index (fallback to `rg` if FTS5 is absent) |
 | Audio / Video Media | `yt-dlp`, `ffmpeg` | Probe metadata / extract bounded transcript audio clip |
 
 - **Optional Big-3 Web-AI Bridge (`chatgpt_web`, `claude_web`, `gemini_web`):**
@@ -117,4 +118,4 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
   3. **Minimal Surgical Update:** Patch `research/source_inventory.csv`, affected `research/notes/<batch>.md`, and `deliverables/research_brief.md` without re-reading unchanged batches.
   4. **Regression & QA Funnel:** Re-run Tier 0 checks + `research/claim_audit.csv` audit + Tier 1 / surgical Tier 2 blind review.
   5. **Register & State Sync:** Sync `_project/registers/` (`changes.md`, `evidence.md`) and `_project/state.md`.
-  6. **Release / Handoff:** Close with `DONE / UNTESTED / NEEDS INPUT`, exact commands, verified counts, and `grill-me` when open decisions remain.
+  6. **Release / Handoff:** Close with `DONE / UNTESTED / NEEDS INPUT`, exact commands, verified counts, and `grilling` when open decisions remain.

@@ -14,6 +14,7 @@ import unittest
 from . import catalog
 from .checkpoints import CheckpointStore
 from .doctor import run_doctor, verify_core
+from .evolution import evolution_diff, evolution_record, evolution_status, evolution_toggle
 from .host import adapter, inventory, resolve_host
 from .layout import detect_layout, discover_repo_root
 from .ledger import CODES, Ledger
@@ -22,7 +23,7 @@ from .loader import load
 from .models import Job
 from .orchestration import TRANSITIONS, FileEvidence, Task, TaskStore, WorkPackage
 from .projects import (
-    FACTORY, PROJECTS, PROJECT_TYPES, REGISTRY, ProjectFactory, ProjectManifest,
+    FACTORY, PROJECTS, PROJECT_TYPES, REGISTRY, VALID_W5_SUBLOOP_MODES, ProjectFactory, ProjectManifest,
     _validate_comm_mode, bootstrap_job_contract, branch_relative, confined,
     evidence_path, file_hash, slug, validate_project_slug, workspace_lock,
 )
@@ -61,9 +62,10 @@ def _index(path):
 
 
 def _routing_context():
+    mech_path = catalog.MECHANISMS if LAYOUT.mode == "core" else catalog.OSS_MECHANISMS
     mechanisms = (
-        read_json(ROOT, catalog.MECHANISMS)
-        if LAYOUT.mode == "core" and (ROOT / catalog.MECHANISMS).is_file()
+        read_json(ROOT, mech_path)
+        if (ROOT / mech_path).is_file()
         else None
     )
     valid_scopes = (
@@ -217,6 +219,12 @@ def _add_project_commands(commands):
     create.add_argument("--memory-ref")
     create.add_argument("--pdp", help="Optional deep PDP preset ID to pin in _project/pdp.json")
     create.add_argument(
+        "--mixin",
+        action="append",
+        default=[],
+        help="Optional cross-preset capability mixin '<preset>:<primitive>' (max 2, non-self)",
+    )
+    create.add_argument(
         "--comm-mode",
         help="Optional per-project communication mode ('off' or 'tech=<vibe|balanced|expert>, domain=<newcomer|familiar|expert>')",
     )
@@ -235,6 +243,20 @@ def _add_project_commands(commands):
     lifecycle.add_argument("--to", choices=("ACTIVE", "SUSPENDED", "ARCHIVED"), required=True)
     lifecycle.add_argument("--actor", required=True)
     _require_write_args(lifecycle)
+    reopen_cmd = project.add_parser("reopen")
+    reopen_cmd.add_argument("project_id")
+    reopen_cmd.add_argument(
+        "--mode",
+        choices=VALID_W5_SUBLOOP_MODES,
+        default="mini_loop",
+        help="W5 3-level lifecycle mode: micro_fix | mini_loop | sub_w1_recon | sub_w4_audit | full_v2_upgrade",
+    )
+    reopen_cmd.add_argument("--target-deliverable", default="deliverables/v2")
+    reopen_cmd.add_argument("--recon-path", default="research/w5_delta_recon.md")
+    reopen_cmd.add_argument("--freeze-deliverable", action="append", default=[])
+    reopen_cmd.add_argument("--close", action="store_true", help="Close active W5 subloop while keeping deliverables frozen")
+    reopen_cmd.add_argument("--abort", action="store_true", help="Explicitly abort an unfinished full_v2_upgrade subloop")
+    _require_write_args(reopen_cmd)
 
     task = commands.add_parser("task").add_subparsers(dest="action", required=True)
     for action in ("list", "add", "ready", "transition", "integrate", "recover"):
@@ -334,6 +356,42 @@ def parser():
     doctor_cmd.add_argument("--portable", action="store_true", default=None)
     doctor_cmd.add_argument("--check-update", action="store_true",
                             help="Opt-in read-only check for newer upstream GitHub releases")
+    doctor_cmd.add_argument("--check-workspaces", action="store_true",
+                            help="Inspect workspaces for dangling work/staging dirs, expired leases, and extra worktrees")
+    evo_status_cmd = commands.add_parser("evolution-status")
+    evo_status_cmd.add_argument("--portable", action="store_true")
+    evo_toggle_cmd = commands.add_parser("evolution-toggle")
+    evo_toggle_group = evo_toggle_cmd.add_mutually_exclusive_group()
+    evo_toggle_group.add_argument("--enable", action="store_true", help="Enable Evolution Radar cadence reminders")
+    evo_toggle_group.add_argument("--disable", action="store_true", help="Disable Evolution Radar cadence reminders")
+    evo_toggle_cmd.add_argument("--cadence-days", type=int, help="Cadence interval in days (1..365)")
+    evo_toggle_cmd.add_argument("--snooze-days", type=int, help="Snooze reminders for N days (0 clears snooze)")
+    evo_diff_cmd = commands.add_parser("evolution-diff")
+    evo_diff_cmd.add_argument("--project", action="append", default=[], help="Optional workspace slug to filter")
+    evo_diff_cmd.add_argument("--since-last", action="store_true",
+                              help="Scan deltas since last recorded watermark (default behavior)")
+    evo_diff_cmd.add_argument("--include-dirty", action="store_true",
+                              help="Also include uncommitted working-tree signal file changes in Git workspaces")
+    evo_diff_cmd.add_argument("--ledger-dir", help="Optional custom Evolution ledger directory relative to repo root")
+    evo_rec_cmd = commands.add_parser("evolution-record")
+    evo_rec_cmd.add_argument("--run-id", required=True, help="Slug identifying this Evolution Radar run")
+    evo_rec_cmd.add_argument("--decision", action="append", default=[],
+                             help="Inline JSON object describing one ADOPTED/DEFERRED/DECLINED decision")
+    evo_rec_cmd.add_argument("--decisions-file", help="Path to JSON file containing a list of decision objects")
+    evo_rec_cmd.add_argument("--summary", default="", help="Concise summary stored in the immutable run snapshot")
+    evo_rec_cmd.add_argument("--ledger-dir", help="Optional custom Evolution ledger directory relative to repo root")
+    evo_rec_cmd.add_argument("--project", action="append", default=[],
+                             help="Optional workspace slug(s) whose watermarks should be advanced")
+    evo_rec_cmd.add_argument("--diff-report",
+                             help="Optional saved evolution-diff JSON report binding exact reviewed watermarks")
+    evo_rec_cmd.add_argument("--no-advance-watermarks", action="store_true",
+                             help="Record snapshot and ledger without advancing evolution_state.local.json")
+    evo_rec_cmd.add_argument("--include-dirty", action="store_true",
+                             help="Match evolution-diff --include-dirty when computing updated watermarks")
+    evo_rec_cmd.add_argument("--force-projection", action="store_true",
+                             help="Overwrite DECISION_LEDGER.md even if manual edits were detected")
+    evo_rec_cmd.add_argument("--job", help="Optional parent JOB contract authorizing ledger writes")
+    evo_rec_cmd.add_argument("--gate", help="Approved JOB gate when --job is provided")
     verify_core_cmd = commands.add_parser("verify-core")
     verify_core_cmd.add_argument("--portable", action="store_true")
     verify_core_cmd.add_argument("--check-bridges", action="store_true")
@@ -615,7 +673,8 @@ def _project_dispatch(args):
                 raise ValueError("bootstrap JOB contract must not be placed inside writable stage3 directory")
             if not re.fullmatch(r"(?i)job(?:[-_][a-z0-9_.-]+)?\.json", Path(job_rel).name):
                 raise ValueError(f"bootstrap JOB contract must be stored under {qa_branch_dir} with a JOB*.json filename")
-            bootstrap_dict = bootstrap_job_contract(factory.layout, manifest, job_rel, pdp_id=args.pdp)
+            effective_pdp = args.pdp or (manifest.project_type if args.mixin else None)
+            bootstrap_dict = bootstrap_job_contract(factory.layout, manifest, job_rel, pdp_id=effective_pdp)
             Job.from_dict(bootstrap_dict)
             job_target = confined(ROOT, job_rel)
             tmp_rel = job_rel + ".tmp"
@@ -681,7 +740,7 @@ def _project_dispatch(args):
 
                 if reused_existing_job:
                     created = factory.create(
-                        manifest, pdp_id=args.pdp, comm_mode=args.comm_mode,
+                        manifest, pdp_id=args.pdp, borrowed_mixins=args.mixin, comm_mode=args.comm_mode,
                         track_registry=args.track_registry, _lock_token=reg_lock_token,
                     )
                 else:
@@ -695,6 +754,7 @@ def _project_dispatch(args):
                     job_target.parent.mkdir(parents=True, exist_ok=True)
                     created_tmp_file = False
                     created_job_file = False
+                    created_project = False
                     try:
                         with tmp_target.open("xb") as stream:
                             created_tmp_file = True
@@ -709,13 +769,14 @@ def _project_dispatch(args):
                         created_tmp_file = False
                         created_job_file = True
                         created = factory.create(
-                            manifest, pdp_id=args.pdp, comm_mode=args.comm_mode,
+                            manifest, pdp_id=args.pdp, borrowed_mixins=args.mixin, comm_mode=args.comm_mode,
                             track_registry=args.track_registry, _lock_token=reg_lock_token,
                         )
+                        created_project = True
                     except Exception:
                         if created_tmp_file:
                             tmp_target.unlink(missing_ok=True)
-                        if created_job_file and manifest.project_id not in factory._registry(include_local=True):
+                        if created_job_file and not created_project:
                             job_target.unlink(missing_ok=True)
                         for created_dir in created_dirs:
                             try:
@@ -732,8 +793,10 @@ def _project_dispatch(args):
             }
             if reused_existing_job:
                 payload["recovered_bootstrap_job"] = True
-            if args.pdp:
+            if args.pdp or args.mixin:
                 payload["pdp_pin"] = f"{projects_dir}/{manifest.project_id}/_project/pdp.json"
+            if args.mixin:
+                payload["borrowed_mixins"] = list(args.mixin)
             if args.comm_mode is not None:
                 payload["comm_mode"] = args.comm_mode
             return payload
@@ -748,7 +811,8 @@ def _project_dispatch(args):
 
         target_reg = registry_path if args.track_registry else local_registry_path
         read_parent(contract, registry_path)
-        if not args.track_registry:
+        local_reg_target = ROOT / local_registry_path
+        if not args.track_registry or local_reg_target.exists() or local_reg_target.is_symlink():
             read_parent(contract, local_registry_path)
         authorize(f"{projects_dir}/{manifest.project_id}")
         authorize(target_reg)
@@ -757,6 +821,7 @@ def _project_dispatch(args):
             manifest,
             authorize=authorize,
             pdp_id=args.pdp,
+            borrowed_mixins=args.mixin,
             authorize_read=lambda path: read_parent(contract, path),
             comm_mode=args.comm_mode,
             track_registry=args.track_registry,
@@ -829,6 +894,26 @@ def _project_dispatch(args):
                 _authorize_write(contract, path, args.gate)
             return {"project_id": project_id,
                     "status": branch_factory.set_status(project_id, args.to, args.actor, authorize=authorize)}
+        if args.action == "reopen":
+            def authorize_reopen(path):
+                _authorize_write(contract, path, args.gate)
+            if args.close:
+                return branch_factory.close_w5_subloop(
+                    project_id,
+                    abort=args.abort,
+                    authorize=authorize_reopen,
+                    authorize_read=branch_read,
+                )
+            return branch_factory.open_w5_subloop(
+                project_id,
+                mode=args.mode,
+                target_deliverable=args.target_deliverable,
+                recon_path=args.recon_path,
+                frozen_deliverables=tuple(args.freeze_deliverable) or ("deliverables/v1",),
+                abort_open_upgrade=args.abort,
+                authorize=authorize_reopen,
+                authorize_read=branch_read,
+            )
 
     if contract.project != project_id:
         raise ValueError("JOB project does not match the branch")
@@ -885,10 +970,13 @@ def _project_dispatch(args):
     for path in (store.path, store.path + ".tmp", store.lock):
         authorize(path)
         branch_read(path)
-    if args.action in {"add", "transition", "integrate"} and (
+    require_lock = bool(
         getattr(args, "require_plan_lock", False)
         or contract.intent.strip().upper() in {"W3_BUILD", "BUILD_W3"}
-    ):
+        or factory.is_w3_stage_active(project_id)
+        or factory.requires_w5_upgrade_plan_lock(project_id)
+    )
+    if args.action in {"add", "transition", "integrate"} and require_lock:
         factory.verify_plan_lock(project_id, authorize_read=branch_read)
     if args.action == "add":
         if args.integrator != contract.integrator:
@@ -1074,8 +1162,63 @@ def dispatch(args):
         return {"tests":result.testsRun, "failures":len(result.failures), "errors":len(result.errors),
                 "skipped":len(result.skipped), "status":"PASS" if ok else "FAIL"}, int(not ok)
     if command == "doctor":
-        report = run_doctor(ROOT, portable=args.portable, check_update=args.check_update)
+        report = run_doctor(
+            ROOT,
+            portable=args.portable,
+            check_update=args.check_update,
+            check_workspaces=args.check_workspaces,
+        )
         return report, 0 if report["status"] == "PASS" else 3
+    if command == "evolution-status":
+        return evolution_status(ROOT, portable=args.portable), 0
+    if command == "evolution-toggle":
+        enabled_opt = True if args.enable else (False if args.disable else None)
+        return evolution_toggle(
+            ROOT,
+            enabled=enabled_opt,
+            cadence_days=args.cadence_days,
+            snooze_days=args.snooze_days,
+        ), 0
+    if command == "evolution-diff":
+        return evolution_diff(
+            ROOT,
+            projects=args.project or None,
+            include_dirty=args.include_dirty,
+            ledger_dir=args.ledger_dir,
+        ), 0
+    if command == "evolution-record":
+        decisions = []
+        if args.decisions_file:
+            raw_dec, _ = stable_read(ROOT, relative(args.decisions_file).as_posix())
+            parsed_file = strict_json_loads(raw_dec.decode("utf-8-sig"))
+            if not isinstance(parsed_file, list):
+                raise ValueError("--decisions-file must contain a JSON list")
+            decisions.extend(parsed_file)
+        for raw_item in args.decision:
+            decisions.append(strict_json_loads(raw_item))
+        authorize_evo = None
+        if args.job or args.gate:
+            if not args.job or not args.gate:
+                raise ValueError("evolution-record requires both --job and --gate when authorization is supplied")
+            contract = _job(args.job)
+            authorize_evo = lambda path: _authorize_write(contract, path, args.gate)
+        diff_report_data = None
+        if args.diff_report:
+            raw_rep, _ = stable_read(ROOT, relative(args.diff_report).as_posix())
+            diff_report_data = strict_json_loads(raw_rep.decode("utf-8-sig"))
+        return evolution_record(
+            ROOT,
+            run_id=args.run_id,
+            decisions=decisions,
+            summary=args.summary,
+            ledger_dir=args.ledger_dir,
+            projects=args.project or None,
+            diff_report=diff_report_data,
+            advance_watermarks=not args.no_advance_watermarks,
+            include_dirty=args.include_dirty,
+            force_projection=args.force_projection,
+            authorize_write=authorize_evo,
+        ), 0
     if command == "verify-core":
         report = verify_core(
             ROOT,

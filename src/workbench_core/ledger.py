@@ -1,6 +1,7 @@
 """Append-only process-safe JSONL for cooperating Workbench processes."""
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import errno
 import json
 import os
 from pathlib import Path
@@ -41,9 +42,12 @@ def _lock(stream):
             try:
                 msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
                 break
-            except OSError:
-                if attempt == 99:
+            except OSError as exc:
+                winerr = getattr(exc, "winerror", None)
+                if exc.errno not in {errno.EACCES, errno.EDEADLK} and winerr not in {32, 33}:
                     raise
+                if attempt == 99:
+                    raise TimeoutError("timed out acquiring ledger lock") from exc
                 time.sleep(0.05)
         try:
             yield
@@ -52,7 +56,16 @@ def _lock(stream):
             msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
     else:
         import fcntl
-        fcntl.flock(stream, fcntl.LOCK_EX)
+        for attempt in range(100):
+            try:
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as exc:
+                if exc.errno not in {errno.EACCES, errno.EAGAIN}:
+                    raise
+                if attempt == 99:
+                    raise TimeoutError("timed out acquiring ledger lock") from exc
+                time.sleep(0.05)
         try:
             yield
         finally:

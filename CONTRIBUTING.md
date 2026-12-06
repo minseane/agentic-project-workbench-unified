@@ -4,7 +4,7 @@ Thanks for helping improve **APWU**! Keep changes focused, practical, verified, 
 
 ## Contribution Rules
 
-1. **Zero external dependencies:** `src/workbench_core/` and `wb.py` must run strictly on the Python 3.11–3.13 standard library (`dependencies = []`).
+1. **Zero external dependencies:** `src/workbench_core/` and `wb.py` must run strictly on the Python 3.11–3.15 standard library (`dependencies = []`).
 2. **AGPL-3.0 compatible licenses only:** Any vendored code or third-party skill pack must carry an explicit `LICENSE` / `LICENSE.txt` (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, or `AGPL-3.0`; `CC-BY-NC` and unlicensed repos are strictly rejected).
 3. **No personal paths, secrets, or internal telemetry:** Never commit `*.local.json`, personal workspaces, home paths, tokens, or internal sprint telemetry inside `README.md` / `docs/readme.vi.md`.
 4. **Tests & Dual-Audience Doc-Sync:** Include deterministic `unittest` coverage for behavior changes, keep CLI docs/guides in sync (`README.md`, `docs/readme.vi.md`, `docs/user-guide*.md`), and pass:

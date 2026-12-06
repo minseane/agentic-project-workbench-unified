@@ -60,9 +60,26 @@ Probe local CLIs read-only with `--include-utilities` (`sync-capabilities --dry-
 | Preset Family | Recommended Local / Non-ADE / Opt-In CLIs | Bundled APWU Skills (`route` -> `load`) | Optional MCP / Bridges |
 |---|---|---|---|
 | `research` | `Zotero`, `Jupyter`/`Quarto`, `NumPy`/`SciPy`, `ASE`/`RDKit`/`Pymatgen`, `pdfplumber`/OCR, `pandoc`, `rg`, `yt-dlp`, `ffmpeg`, Opt-in `nlm` | `deep-reader`, `research-ops`, `critical-thinking`, `anthropic-pdf`, `docs-sync-audit` | `markitdown`, `context7`, `basic-memory`, Web-AI `pack-context`/`ingest-return` |
-| `software-tool` | `uv`/`build`, `pytest`, `Cargo`/`Go`/`.NET`, `sqlite3`, `docker`, `Blender`/`FreeCAD` CLI, `git`, `gh`, `rg` | `test-driven-development`, `codebase-design`, `cli-creator`, `poka-yoke`, `security-review`, `docs-sync-audit` | `github`, `context7`, `serena`, Web-AI `W4` blind audit pack |
-| `desktop-web-app` | `node`, `npm`, `gh`, `docker`, Playwright + `axe-core`, Tauri/Electron probes | `design-review`, `devex-review`, `security-and-hardening`, `code-review`, `docs-sync-audit` | `playwright`, Chrome DevTools MCP (`LCP`, a11y, cookies), Web-AI UX/a11y pack |
+| `software-tool` | `uv`/`build`, `pytest`, `Cargo`/`Go`/`.NET`, `sqlite3`, `docker`, `Blender`/`FreeCAD` CLI, `git`, `gh`, `rg`, optional `graphify` (`GRAPHIFY_BACKEND=none --code-only`, `GRAPHIFY_QUERY_LOG_DISABLE=1`, `<branch>/work/graphify-out/`, no `graphify install`) | `test-driven-development`, `codebase-design`, `cli-creator`, `poka-yoke`, `security-review`, `docs-sync-audit` | `github`, `context7`, `serena`, Web-AI `W4` blind audit pack |
+| `desktop-web-app` | `node`, `npm`, `gh`, `docker`, Playwright + `axe-core`, Tauri/Electron probes | `design-review`, `devex-review`, `security-and-hardening`, `code-review`, `diagnosing-bugs`, `docs-sync-audit` | `playwright`, Chrome DevTools MCP (`LCP`, a11y, cookies), Web-AI UX/a11y pack |
 | `automation` | OS schedulers (`schtasks`/`cron`/`systemd`), `DuckDB`/`Polars`, SQLite idempotency locks, `python`, `uv`, `gh`, `ffmpeg`, `pandoc` | `autonomous-agent-harness`, `plan-orchestrate`, `poka-yoke`, `verification-before-completion`, `docs-sync-audit` | Google Workspace (`gdrive`, `gsheets`, `gmail`, `gcalendar` + Data-Egress Gate), Web-AI failure-mode audit |
 | `domain-workflow` | CAT/localization suites, Calibre/EPUB, LibreOffice/`pandoc`, `Blender`/`FreeCAD`, `SciPy`/`ASE`, `rg`, Opt-in `nlm` | `domain-modeling`, `eval-harness`, `module-regression`, `grilling`, `docs-sync-audit` | `basic-memory`, `markitdown`, Web-AI `pack-context`/`ingest-return` |
 
 - **Distribution & Two-Way Community Guides (`W1` Platform Research -> `W5` Shipping):** See [Target Platform Research Guide](../docs/publishing/INDEX.md), [GitHub Publishing & Two-Way Exchange Playbook](../docs/publishing/github-publishing-and-community.md), and [Hướng Dẫn Tiếng Việt](../docs/publishing/two-way-exchange-guide.vi.md).
+
+---
+
+## 5. Cross-Preset Capability Mixins (`1 Primary + <= 2 Task-Scoped Mixins`)
+
+Real-world projects are often hybrid across waves (e.g., a `software-tool` reading 50 specs in `W1`, or a `domain-workflow` running batch Python scripts in `W5`). Borrow **atomic formulas** — never merge two full preset files into one context:
+
+| Source Preset | Borrowable Atomic Primitives (`--mixin <preset>:<primitive>`) | Typical Cross-Preset Use |
+|---|---|---|
+| `research` | `research:source_inventory`, `research:claim_audit` | Covering `50–300+` external docs (`L0/L1/L2` range tracking) or verifying `EXTRACTED` vs `INFERRED` citations |
+| `software-tool` | `software-tool:contract_regression`, `software-tool:tdd_seam` | Protecting CLI/API contracts, `REGRESSION.md`, and unit tests for helper scripts |
+| `desktop-web-app` | `desktop-web-app:ui_state_matrix` | Checking `loading / empty / error / offline / resize` states on a companion HTML report or UI |
+| `automation` | `automation:dry_run_idempotency` | Enforcing `--dry-run` default, idempotent re-runs, and atomic swap/rollback on batch scripts |
+| `domain-workflow` | `domain-workflow:posted_lineage_lock` | Freezing published byte-SHAs (`POSTED`/`LOCKED`) and blocking blind `Replace All` |
+
+- **Non-Exclusive Skill Routing:** The *Bundled APWU Skills* column in §4 is only a starting suggestion — `route "<need>"` keeps all bundled skills open to any project per task and releases them once the task finishes (`0` carry-over token bloat).
+- **Anti-Frankenstein Guard (3 Rules):** (1) **1 Primary + <= 2 Mixins** (`_project/pdp.json#borrowed_mixins`, enforced by `project create --mixin` and `check_pdp`; never borrow from your own primary preset type); (2) **Task-Scoped Release** (attach only to the hybrid wave/task, never burden unrelated waves); (3) **Never Weaken Primary Gates** (mixins add safety to intersecting tasks and never bypass primary preset invariants).

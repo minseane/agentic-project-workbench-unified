@@ -18,7 +18,10 @@ Before announcing a public repository or cutting a release:
 
 ## 2. Releases, SemVer Tags, Clean ZIPs & SHA-256
 
-Follow the 3-tier cadence (`vX.Y.Z+1` hotfix, `vX.Y+1.0` feature batch, weekly polish):
+Follow **Epoch-Locked Pragmatic SemVer** (`vX.Y.Z`) to prevent version inflation on fast-iterating repos:
+- **Default (`95%` of upgrades) -> Bump `Z` (`PATCH`: `v1.4.0 -> v1.4.1 -> v1.4.2`):** Use `Z` for all backwards-compatible upgrades (bugfixes, security hardening, UX/docs refreshes, Python version support, preset mixins, and additive non-breaking CLI helpers); batch local commits into one verified GitHub tag rather than tagging every turn.
+- **Rare (`Y` `MINOR`: `v1.5.0`):** Reserve for intentional architectural era/generation shifts.
+- **Strict (`X` `MAJOR`: `v2.0.0`):** Bump ONLY on breaking workspace/schema changes requiring user migration.
 1. **Pre-Release Verification Gate:**
    - Bump `pyproject.toml` version and add a dated section in `CHANGELOG.md` without removing earlier release entries.
    - Confirm docs match CLI/presets (`docs-sync-audit`) and run full portable clean-env checks:
@@ -54,7 +57,7 @@ APWU is designed so upstream improvements flow smoothly **down to users** withou
 1. **Structured Capture (`CSE`):** Capture real bugs, OS quirks, or missing workflows inside `_project/registers/lessons.md` (`Issue -> Lesson -> Candidate -> Verified Fix`).
 2. **Two-Way Community Intake:** Use `.github/ISSUE_TEMPLATE/` (`bug_report.md`, `feature_or_preset.md`) and `.github/pull_request_template.md` with exact reproduction steps, anonymized logs, and `python -B wb.py --json doctor` output (never include secrets or personal home paths).
 3. **PR Acceptance Bar:**
-   - Pure Python `3.11–3.13` standard library (`dependencies = []`) for engine changes.
+   - Pure Python `3.11–3.15` standard library (`dependencies = []`) for engine changes.
    - `>= 1` concrete regression test + clean `python -B wb.py --json verify-core --portable` pass.
    - Any vendored skills carry verified compatible licenses (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, or `AGPL-3.0`), rebuilt via `build-registry`.
 

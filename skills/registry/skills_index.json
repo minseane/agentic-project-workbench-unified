@@ -241,6 +241,14 @@
         "Bash(~/.claude/skills/gstack/bin/gstack-skill-load:*)"
       ],
       "compatibility": null,
+      "conflicts_with": [
+        "plan-canvas",
+        "plan-ceo-review",
+        "plan-eng-review",
+        "planning-and-task-breakdown",
+        "to-spec",
+        "writing-plans"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Auto-review pipeline — runs the CEO, design, eng and DX reviews in order (lean run: one reviewer), auto-deciding. Use for: run all reviews, automatic review pipeline. (gstack)",
@@ -271,7 +279,7 @@
         "sections/unattended.md": "dd0ab09013161f441e6fbfb3fe0d15d24c611524e00ec5311c542f3140ee5414"
       },
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "8ddac3034a8eac6c37cd7223b538f9f5441e95079d778c7c8d6c89d6f7f33df9",
       "source": {
         "license": "MIT",
@@ -287,7 +295,9 @@
       "allowed-tools": null,
       "compatibility": null,
       "demotion_reason": null,
-      "dependencies": [],
+      "dependencies": [
+        "mcp:basic-memory"
+      ],
       "description": "Create an immutable Codex handoff in Basic Memory and return an exact bm-orient resume command.",
       "id": "bm-checkpoint",
       "issues": [
@@ -308,7 +318,7 @@
       ],
       "reference_hashes": {},
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "24184740a226040e3287be789bd252ef84deaa1fd0cb787dca750e32fc506353",
       "source": {
         "license": "AGPL-3.0",
@@ -324,7 +334,9 @@
       "allowed-tools": null,
       "compatibility": null,
       "demotion_reason": null,
-      "dependencies": [],
+      "dependencies": [
+        "mcp:basic-memory"
+      ],
       "description": "Capture a durable engineering decision in Basic Memory with rationale, alternatives, consequences, and affected work.",
       "id": "bm-decide",
       "issues": [
@@ -345,7 +357,7 @@
       ],
       "reference_hashes": {},
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "e61250fb1369d4300d5eb94ce3958ca1e2379d7111a98373f397f28174adabef",
       "source": {
         "license": "AGPL-3.0",
@@ -361,7 +373,9 @@
       "allowed-tools": null,
       "compatibility": null,
       "demotion_reason": null,
-      "dependencies": [],
+      "dependencies": [
+        "mcp:basic-memory"
+      ],
       "description": "Resume from an exact Basic Memory checkpoint or orient Codex from current graph and repository evidence.",
       "id": "bm-orient",
       "issues": [
@@ -382,7 +396,7 @@
       ],
       "reference_hashes": {},
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "2200d6b883824ee22ccd5057e7dd8ec57c6088b2079ca7a0cf05c1a09da55610",
       "source": {
         "license": "AGPL-3.0",
@@ -398,7 +412,9 @@
       "allowed-tools": null,
       "compatibility": null,
       "demotion_reason": null,
-      "dependencies": [],
+      "dependencies": [
+        "mcp:basic-memory"
+      ],
       "description": "Quickly save a small fact, reminder, or user preference into Basic Memory from Codex without turning it into a full decision or checkpoint.",
       "id": "bm-remember",
       "issues": [
@@ -419,7 +435,7 @@
       ],
       "reference_hashes": {},
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "c2fd6d375ab8a591af4b8704ded053f2e5672fde82af220022e7ffa135be2ed1",
       "source": {
         "license": "AGPL-3.0",
@@ -435,7 +451,9 @@
       "allowed-tools": null,
       "compatibility": null,
       "demotion_reason": null,
-      "dependencies": [],
+      "dependencies": [
+        "mcp:basic-memory"
+      ],
       "description": "Set up Basic Memory for Codex at user or project level by mapping a Basic Memory project and seeding schemas.",
       "id": "bm-setup",
       "issues": [
@@ -456,7 +474,7 @@
       ],
       "reference_hashes": {},
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "0ea2c5fa39eaeaa29bd56f4d20026f98bdecd306730673e4804507e7d1b71ac6",
       "source": {
         "license": "AGPL-3.0",
@@ -472,7 +490,9 @@
       "allowed-tools": null,
       "compatibility": null,
       "demotion_reason": null,
-      "dependencies": [],
+      "dependencies": [
+        "mcp:basic-memory"
+      ],
       "description": "Report the Basic Memory for Codex configuration, reachability, hook expectations, recent Codex checkpoints, and active tasks.",
       "id": "bm-status",
       "issues": [
@@ -493,7 +513,7 @@
       ],
       "reference_hashes": {},
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "48713146f00e678005e2ecc5ff1bb1f83da4f36ef722f2e36c96ccb7f2a13de0",
       "source": {
         "license": "AGPL-3.0",
@@ -509,7 +529,9 @@
       "allowed-tools": null,
       "compatibility": null,
       "demotion_reason": null,
-      "dependencies": [],
+      "dependencies": [
+        "mcp:basic-memory"
+      ],
       "description": "Apply the user-customizable writing standard for Basic Memory notes created or substantially revised by Codex. Use with bm-checkpoint, bm-decide, bm-remember, and other Basic Memory note-writing workflows.",
       "id": "bm-writing",
       "issues": [
@@ -530,7 +552,7 @@
       ],
       "reference_hashes": {},
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "9a79e5501dba00d76026f91a15449d0172874d572c700ba9dfb6e9584b3b8aa2",
       "source": {
         "license": "AGPL-3.0",
@@ -1057,7 +1079,9 @@
         "research"
       ],
       "demotion_reason": null,
-      "dependencies": [],
+      "dependencies": [
+        "mcp:firecrawl"
+      ],
       "description": "Produce cited research reports from multiple web sources using firecrawl and exa MCP tools — plan sub-questions, search and deep-read sources, then synthesize findings with inline citations and confidence levels. Use when the user asks to research a topic in depth, run a deep dive or investigation, or do competitive analysis, technology evaluation, market sizing, or due diligence on a company.",
       "id": "deep-research",
       "issues": [
@@ -1276,6 +1300,9 @@
     {
       "allowed-tools": null,
       "compatibility": null,
+      "conflicts_with": [
+        "documentation-writer"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Write, restructure, classify, and review documentation with the Diataxis framework. Use when the user asks to create, improve, audit, or reorganize documentation of any kind: knowledge bases, help centers, onboarding guides, process docs, manuals, runbooks, product or API docs, tutorials, how-to guides, references, explanations. Also use when the user mentions Diataxis, docs taxonomy, or documentation architecture, or asks why a document feels confusing. Also use for Simplified Technical English (ASD-STE100) or controlled-language rewrites of English technical docs. Not for marketing, legal, sales, press, or fiction writing unless the user wants a Diataxis-style analysis.",
@@ -1302,7 +1329,7 @@
         "references/ste-rules.md": "34f6e8a2712c957ff0a25bc488edc48da2db7d8a23169e8eb7685c7e23fe8f31"
       },
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "d04434b870347aed33f91fea731ea948a04a3e799f7f78a9f28abc4aaac680f2",
       "source": {
         "license": "MIT",
@@ -1467,6 +1494,9 @@
     {
       "allowed-tools": null,
       "compatibility": null,
+      "conflicts_with": [
+        "diataxis-writer"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Diátaxis Documentation Expert. An expert technical writer specializing in creating high-quality software documentation, guided by the principles and structure of the Diátaxis technical documentation authoring framework.",
@@ -1489,7 +1519,7 @@
       ],
       "reference_hashes": {},
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "88860e4d81fc3ab04b8a35b36593556f93a737aca980626f2435aa4597daf6e3",
       "source": {
         "license": "MIT",
@@ -1622,8 +1652,9 @@
       "allowed-tools": null,
       "compatibility": null,
       "conflicts_with": [
+        "implement-spec",
         "plan-orchestrate",
-        "implement-spec"
+        "subagent-driven-development"
       ],
       "demotion_reason": null,
       "dependencies": [],
@@ -1966,7 +1997,8 @@
       "compatibility": null,
       "conflicts_with": [
         "executing-plans",
-        "plan-orchestrate"
+        "plan-orchestrate",
+        "subagent-driven-development"
       ],
       "demotion_reason": null,
       "dependencies": [],
@@ -2201,8 +2233,12 @@
       "allowed-tools": null,
       "compatibility": null,
       "conflicts_with": [
-        "writing-plans",
-        "to-spec"
+        "autoplan",
+        "plan-ceo-review",
+        "plan-eng-review",
+        "planning-and-task-breakdown",
+        "to-spec",
+        "writing-plans"
       ],
       "demotion_reason": null,
       "dependencies": [],
@@ -2251,6 +2287,14 @@
         "Bash(~/.claude/skills/gstack/bin/gstack-skill-load:*)"
       ],
       "compatibility": null,
+      "conflicts_with": [
+        "autoplan",
+        "plan-canvas",
+        "plan-eng-review",
+        "planning-and-task-breakdown",
+        "to-spec",
+        "writing-plans"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "CEO/founder-mode plan review. Use for: think bigger, expand scope, strategy review. (gstack)",
@@ -2274,7 +2318,7 @@
         "sections/review-sections.md": "2981970c8ad0df383f13861e7f76552587275e53ebce93462db300b5ef1899ac"
       },
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "d9c78d4028d73b97f6f91b452684b261ce85060ab921d51cfb3b7b899b0f56af",
       "source": {
         "license": "MIT",
@@ -2298,6 +2342,14 @@
         "Bash(~/.claude/skills/gstack/bin/gstack-skill-load:*)"
       ],
       "compatibility": null,
+      "conflicts_with": [
+        "autoplan",
+        "plan-canvas",
+        "plan-ceo-review",
+        "planning-and-task-breakdown",
+        "to-spec",
+        "writing-plans"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Use when you plan a feature before building it, or review a plan: locks in architecture, data flow, diagrams, edge cases, test coverage and performance. Use for: plan a feature, review architecture, eng plan review. (gstack)",
@@ -2321,7 +2373,7 @@
         "sections/review-sections.md": "249546693c1e75d53bd88709987aa25e1c06905b96d6c3135d58f57f24c33485"
       },
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "e9d183916e4673732b19f649f6ba23a0c6e29356cf16b814cf141a57c2aaf290",
       "source": {
         "license": "MIT",
@@ -2338,7 +2390,8 @@
       "compatibility": null,
       "conflicts_with": [
         "executing-plans",
-        "implement-spec"
+        "implement-spec",
+        "subagent-driven-development"
       ],
       "demotion_reason": null,
       "dependencies": [],
@@ -2378,6 +2431,14 @@
     {
       "allowed-tools": null,
       "compatibility": null,
+      "conflicts_with": [
+        "autoplan",
+        "plan-canvas",
+        "plan-ceo-review",
+        "plan-eng-review",
+        "to-spec",
+        "writing-plans"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Breaks work into ordered tasks. Use when you have a spec or clear requirements and need to break work into implementable tasks. Use when a task feels too large to start, when you need to estimate scope, or when parallel work is possible.",
@@ -2402,7 +2463,7 @@
         "references/shared/definition-of-done.md": "d1c75d2ae65d2c7a9cd01f93fa8de63e00e75f2fe5d08be224d576157054dcee"
       },
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "79a81f25f4e32ad94fb654e6fa85f63cc69455f1ff2edc8704647d4e0d6c23e1",
       "source": {
         "license": "MIT",
@@ -2640,7 +2701,7 @@
       "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
-      "sha256": "61ee86682e0d8284f88d42295318ba46b923b2c4a775e94c76ba5461dfadd940",
+      "sha256": "a7107559d6b14422b73a516e07ade844e9d5f9d8ad8a5b22f9b6c2c9982d30d6",
       "source": {
         "license": "AGPL-3.0",
         "type": "core",
@@ -2884,6 +2945,10 @@
     {
       "allowed-tools": null,
       "compatibility": null,
+      "conflicts_with": [
+        "security-audit",
+        "security-review"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Hardens code against vulnerabilities. Use when auditing an input handler for vulnerabilities, when handling user input, authentication, data storage, or external integrations, or when checking a login flow is safe against the OWASP Top Ten. Use when building any feature that accepts untrusted data, manages user sessions or session cookies, or interacts with third-party services. Use when auditing dependencies for known vulnerabilities, triaging package-manager audit findings, or assessing supply-chain risk in a new package. Use when personal data or privacy compliance (GDPR, CCPA) is involved.",
@@ -2909,7 +2974,7 @@
         "references/shared/security-checklist.md": "594615c28ae13b90c53bf723aa5d43fd96dc2f0e707b3f56727dc91243a2815a"
       },
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "61eb8050566ffab5ab0f891c247cacae615f685b83f0d9e02283561761ea692b",
       "source": {
         "license": "MIT",
@@ -2925,6 +2990,7 @@
       "allowed-tools": null,
       "compatibility": null,
       "conflicts_with": [
+        "security-and-hardening",
         "security-review"
       ],
       "demotion_reason": null,
@@ -2971,6 +3037,7 @@
       "allowed-tools": null,
       "compatibility": null,
       "conflicts_with": [
+        "security-and-hardening",
         "security-audit"
       ],
       "demotion_reason": null,
@@ -3167,6 +3234,11 @@
     {
       "allowed-tools": null,
       "compatibility": null,
+      "conflicts_with": [
+        "executing-plans",
+        "implement-spec",
+        "plan-orchestrate"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Use when executing implementation plans with independent tasks in the current session",
@@ -3199,7 +3271,7 @@
         "task-reviewer-prompt.md": "61a04c2fb29907887d8babee1594f5e35ae26d461e7e584f5b7c283215165e08"
       },
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "1baf70e307bde682c462513c86116333f1f066168c6710f45145bf5f0b00828d",
       "source": {
         "license": "MIT",
@@ -3332,8 +3404,12 @@
       "allowed-tools": null,
       "compatibility": null,
       "conflicts_with": [
-        "writing-plans",
-        "plan-canvas"
+        "autoplan",
+        "plan-canvas",
+        "plan-ceo-review",
+        "plan-eng-review",
+        "planning-and-task-breakdown",
+        "writing-plans"
       ],
       "demotion_reason": null,
       "dependencies": [],
@@ -3486,6 +3562,9 @@
     {
       "allowed-tools": null,
       "compatibility": null,
+      "conflicts_with": [
+        "workbench-router"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Use when starting any conversation - establishes how to find and use skills, requiring skill invocation before ANY response including clarifying questions",
@@ -3501,6 +3580,13 @@
       "lifecycle_tier": "ACTIVE",
       "metadata": null,
       "name": "using-superpowers",
+      "negative_triggers": [
+        "apwu-new",
+        "bare /new",
+        "step 0 triage",
+        "ambiguous stop",
+        "workbench-router"
+      ],
       "partition": "third-party",
       "path": "skills/third-party/obra-superpowers/using-superpowers/SKILL.md",
       "project_scopes": [
@@ -3515,7 +3601,7 @@
         "references/pi-tools.md": "703dbc83d23ecab9c6f388460c38abc482e9dee2fe6772a8c7a255152ad3a4d5"
       },
       "route_enabled": true,
-      "routing_evidence": null,
+      "routing_evidence": "config/routing_rules.json",
       "sha256": "82c5c8866ad7f5dd4440ce66bd7806ba48a2f13771beae5cf112e53f08fe36ba",
       "source": {
         "license": "MIT",
@@ -3611,6 +3697,9 @@
     {
       "allowed-tools": null,
       "compatibility": null,
+      "conflicts_with": [
+        "using-superpowers"
+      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Route a task to minimal verified Workbench skills and verify SHA-256 readback before execution. Use when starting structured engineering work, selecting minimal skills under a JOB contract, or verifying loaded skill integrity.",
@@ -3632,11 +3721,11 @@
         "GENERAL"
       ],
       "reference_hashes": {
-        "SKILL.md": "45dd57caad130cbeec0527d265cfd10c8a9a3c5c8d54765171391fde2a1c5272"
+        "SKILL.md": "9b2500fed49bf427d007566aaf035982bb6b0bb43966aa728b63bea5bd4914ad"
       },
       "route_enabled": true,
-      "routing_evidence": null,
-      "sha256": "45dd57caad130cbeec0527d265cfd10c8a9a3c5c8d54765171391fde2a1c5272",
+      "routing_evidence": "config/routing_rules.json",
+      "sha256": "9b2500fed49bf427d007566aaf035982bb6b0bb43966aa728b63bea5bd4914ad",
       "source": {
         "license": "AGPL-3.0",
         "type": "core",
@@ -3689,7 +3778,11 @@
       "allowed-tools": null,
       "compatibility": null,
       "conflicts_with": [
+        "autoplan",
         "plan-canvas",
+        "plan-ceo-review",
+        "plan-eng-review",
+        "planning-and-task-breakdown",
         "to-spec"
       ],
       "demotion_reason": null,

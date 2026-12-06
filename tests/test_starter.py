@@ -205,6 +205,10 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
 
             good_zip = io.BytesIO()
             with zipfile.ZipFile(good_zip, "w") as zf:
+                zf.writestr(
+                    "demo-ext-main/LICENSE",
+                    'MIT License\nPermission is hereby granted, free of charge.\nTHE SOFTWARE IS PROVIDED "AS IS".\n',
+                )
                 zf.writestr("demo-ext-main/skills/hello/SKILL.md", "---\nname: hello\ndescription: Hi\n---\n")
             res = sync_curated_source(tmp, "demo-ext", urlopen_fn=lambda *_a, **_kw: FakeResp(good_zip.getvalue()))
             self.assertEqual(res["status"], "SYNCED")

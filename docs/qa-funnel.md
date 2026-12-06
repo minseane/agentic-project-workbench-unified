@@ -5,7 +5,7 @@ Never rely solely on unisolated self-review for non-trivial changes. Run verific
 ## Tier 0 — Deterministic Python Gate (Mandatory, 0 Tokens)
 Run before every commit or PR:
 ```bash
-PYTHONPATH=src python3 -B -m workbench_core --json verify-core --portable
+python -B wb.py --json verify-core --portable
 ```
 Executes in fail-fast order: `lint (L01–L08)` -> `validate` (skill SHA-256 & license checks) -> `doctor` -> `unittest`.
 

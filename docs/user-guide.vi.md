@@ -12,7 +12,7 @@ Chào mừng bạn đến với **Agentic Project Workbench Unified (`APWU`)** (
 
 ## 1. Cài Đặt & Kiểm Tra Trên Bản Clone Mới
 
-Yêu cầu duy nhất: **Python 3.11–3.13** (`0` thư viện ngoài cho phần lõi).
+Yêu cầu duy nhất: **Python 3.11–3.15** (`0` thư viện ngoài cho phần lõi).
 
 ```bash
 git clone https://github.com/minseane/agentic-project-workbench-unified.git
@@ -21,7 +21,7 @@ python -B wb.py --json doctor
 python -B wb.py --json verify-core --portable
 ```
 
-- `doctor` kiểm tra Python, cảnh báo đường dẫn dài trên Windows, tự nhận diện ADE hiện tại (`detected_host` / `detected_host_source`), lint và chuỗi QA dự phòng mà không tốn token LLM. Truyền thêm `--check-update` (`python -B wb.py --json doctor --check-update`) khi muốn kiểm tra chỉ-đọc bản phát hành mới trên GitHub kèm hướng dẫn nâng cấp riêng cho `git_clone` vs giải nén `.zip` (`0` gọi mạng ngầm; xem [UPGRADE.md](../UPGRADE.md)).
+- `doctor` kiểm tra Python, cảnh báo đường dẫn dài trên Windows, tự nhận diện ADE hiện tại (`detected_host` / `detected_host_source`), lint, trạng thái chu kỳ Evolution Radar (`evolution_radar`) và chuỗi QA dự phòng mà không tốn token LLM. Truyền `--check-update` (`python -B wb.py --json doctor --check-update`) để kiểm tra chỉ-đọc bản phát hành mới (`0` gọi mạng ngầm; xem [UPGRADE.md](../UPGRADE.md)), hoặc `--check-workspaces` để soi thư mục `work/staging/` dở dang, `FileLease` hết hạn và git worktree phụ.
 - `verify-core --portable` chạy trọn cổng `lint (L01–L08) -> validate (95 skills) -> doctor -> unittest`.
 - Tùy chọn: chạy `python -B wb.py --json sync-capabilities --dry-run --include-utilities` để xem trước ADE CLI và các Utility CLI phi-AI (`nlm`, `pandoc`, `rg`) đang có trên máy.
 
@@ -91,11 +91,11 @@ Xem chỉ mục tại [presets/INDEX.md](../presets/INDEX.md) để nắm vòng 
 
 - **`--host` minh bạch:** Truyền `--host <ade>` hoặc đặt `WORKBENCH_HOST=<ade>`; nếu không khai báo, `wb.py` tự nhận diện biến môi trường ADE hoặc phát cảnh báo `HOST_FALLBACK_UNSPECIFIED`.
 - **Định tuyến skill & xử lý `NO_MATCH`:** Dịch ý định tiếng Việt sang từ khóa kỹ thuật tiếng Anh trước khi gọi `python -B wb.py --json route "<query>"`. Nếu gặp `NO_MATCH`, mở `skills/registry/skills_catalog_compact.json` tra đúng ID/tag thay vì nới lỏng ngưỡng router.
-- **Ghi nhận cải tiến (`CSE`) & Trao đổi 2 chiều (`W5`):** Ghi chuỗi `Issue` -> `Lesson` -> `Candidate` -> `Approved Work` vào `workspaces/<id>/_project/registers/*.md` và cập nhật `_project/state.md` để bàn giao giữa các phiên sạch sẽ. Chuẩn bị sớm yêu cầu nền tảng phát hành (GitHub, Web/SaaS, Google Play/App Store, Desktop/CLI, Khoa học, Doanh nghiệp) ngay từ `W1` theo [docs/publishing/INDEX.md](publishing/INDEX.md); nâng cấp an toàn qua [UPGRADE.md](../UPGRADE.md) (`workspaces/` & `config/*.local.json` không bị ghi đè; `_project/pdp.json` có `2-Way Update Preview`) và đóng góp ngược lên kho chính theo [two-way-exchange-guide.vi.md](publishing/two-way-exchange-guide.vi.md) + [CONTRIBUTING.md](../CONTRIBUTING.md).
+- **Ghi nhận cải tiến (`CSE`), `W5` 3 Cấp Độ (`project reopen`), Mượn Năng Lực Chéo (`--mixin`) & Living Evolution Radar:** Ghi chuỗi `Issue` -> `Lesson` -> `Candidate` -> `Approved Work` vào `workspaces/<id>/_project/registers/*.md`. Khi ở `W5`, chọn đúng cấp độ tương xứng mà vẫn khóa bất biến `deliverables/v1`: **Cấp 1 `Micro-Fix`** (`0` lễ nghi), **Cấp 2 `W5 Mini-Loop`**, hoặc **Cấp 3 `Hồi quy lồng ghép`** (`python -B wb.py --json project reopen <id> --mode <sub_w1_recon|sub_w4_audit|full_v2_upgrade> --job <JOB> --gate <GATE>`). Dự án lai ghép có thể khai báo tối đa 2 công thức mượn (`--mixin <preset>:<primitive>`) trong `_project/pdp.json`. Kiểm tra chu kỳ Evolution Radar offline bằng `evolution-status`, tạm hoãn/tắt nhắc bằng `evolution-toggle`, quét delta Git (`<last_sha>..HEAD`, tùy chọn `--include-dirty`) hoặc thư mục ZIP bằng `evolution-diff`, và ghi quyết định nguyên tử (`Snapshot -> Ledger -> Watermark`, `DECISION_LEDGER.md <= 150` dòng) bằng `evolution-record` (xem [evolution-radar.md](evolution-radar.md)). Chuẩn bị sớm nền tảng phát hành ngay từ `W1` qua [docs/publishing/INDEX.md](publishing/INDEX.md), nâng cấp an toàn qua [UPGRADE.md](../UPGRADE.md) và đóng góp ngược theo [two-way-exchange-guide.vi.md](publishing/two-way-exchange-guide.vi.md) + [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ---
 
 ## 6. Đã Ship & Kiểm Chứng vs Dự Kiến
 
-- **Đã ship & kiểm chứng (`v1.4.0`):** Bộ engine thuần stdlib `wb.py` / `workbench_core` (`verify-core`, `doctor`, `route`, `load`, `project`, `pack-context`, `ingest-return`, `skills-sync`, `sync-capabilities`), Step 0 `/apwu-new` + `research/00_onboarding_recon.md` + `project ready` nguyên tử + `project lock-plan`, `95` skill OSS, **đủ `5` PDP sâu (`domain-workflow`, `research`, `software-tool`, `desktop-web-app`, `automation`)**, cầu nối Web-AI khóa kép Group `D`, cấu hình `runtime_profiles.json` trung tính + hỗ trợ `xhigh`, chuẩn giao tiếp `7` intent, chốt vệ sinh README EN/VI, và `verify-core --portable`.
+- **Đã ship & kiểm chứng (`v1.4.1`):** Bộ engine thuần stdlib `wb.py` / `workbench_core` hỗ trợ **Python 3.11–3.15** (`verify-core`, `doctor [--check-update] [--check-workspaces]`, `route`, `load`, `project [create --mixin | ready | lock-plan | reopen]`, `pack-context`, `ingest-return`, `skills-sync`, `sync-capabilities`, `evolution-status`, `evolution-toggle`, `evolution-diff`, `evolution-record`), Step 0 `/apwu-new` (`W5_EXISTING_DISPATCH`) + `research/00_onboarding_recon.md` + `project ready` nguyên tử + `project lock-plan` + `W5` 3 cấp độ hồi quy nhân quả, `95` skill OSS + cụm phân xử hòa điểm `mechanisms.json`, **đủ `5` PDP sâu + Mượn Năng Lực Chéo (`<= 2` mixin)**, Living Evolution Radar không daemon, cầu nối Web-AI khóa kép Group `D`, cấu hình `runtime_profiles.json` trung tính, chuẩn giao tiếp `7` intent, trang chủ README EN/VI trực quan với sơ đồ Mermaid/Terminal, và `verify-core --portable`.
 - **Lộ trình mở:** Bổ sung thêm pack skill & adapter cho IDE mới, và tinh chỉnh công thái học từ các dự án thực chiến.

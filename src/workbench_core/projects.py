@@ -9,6 +9,7 @@ import re
 import shutil
 import stat
 from datetime import date, datetime, timezone
+import uuid
 
 from .layout import detect_layout
 from .ledger import SENSITIVE, _lock
@@ -18,6 +19,7 @@ from .paths import (
     _known_temporary_alias,
     _safe_link_count,
     _unique_object,
+    atomic_replace_with_retry,
     digest,
     is_junction,
     json_bytes,
@@ -56,6 +58,47 @@ SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 _TEMPLATE_TOKEN_RE = re.compile(r"\{\{(?:project_name|project_id|skills_dir|projects_dir|comm_mode)\}\}")
 COMM_MODE_DEFAULT = "tech=balanced, domain=familiar"
 _COMM_MODE_RE = re.compile(r"tech=(?:vibe|balanced|expert), domain=(?:newcomer|familiar|expert)\Z")
+MAX_BORROWED_MIXINS = 2
+_MIXIN_SPEC_RE = re.compile(
+    r"^(software-tool|desktop-web-app|automation|research|domain-workflow):([a-z0-9][a-z0-9_-]{1,47})\Z"
+)
+W5_SUBLOOP_REL = "_project/w5_subloop.json"
+W5_SUBLOOP_LOCK = "state/.w5-subloop.lock"
+VALID_W5_SUBLOOP_MODES = ("micro_fix", "mini_loop", "sub_w1_recon", "sub_w4_audit", "full_v2_upgrade")
+
+
+def normalize_borrowed_mixins(mixins, *, primary_type):
+    """Validate Cross-Preset Capability Mixins (Anti-Frankenstein Guard: 1 Primary + <= 2 unique non-self mixins)."""
+    if mixins is None:
+        return []
+    if not isinstance(mixins, (list, tuple)):
+        raise ValueError("borrowed_mixins must be a list of '<preset>:<primitive>' strings")
+    normalized = []
+    seen = set()
+    for raw in mixins:
+        if not isinstance(raw, str):
+            raise ValueError(f"invalid borrowed mixin entry: {raw!r}")
+        item = raw.strip().lower()
+        match = _MIXIN_SPEC_RE.fullmatch(item)
+        if not match:
+            raise ValueError(
+                f"invalid borrowed mixin {raw!r}; expected '<preset>:<primitive>' "
+                f"(presets: {', '.join(PROJECT_TYPES)})"
+            )
+        src_preset = match.group(1)
+        if src_preset == primary_type:
+            raise ValueError(
+                f"borrowed mixin {item!r} cannot borrow from its own primary project_type {primary_type!r}"
+            )
+        if item in seen:
+            raise ValueError(f"duplicate borrowed mixin: {item!r}")
+        seen.add(item)
+        normalized.append(item)
+    if len(normalized) > MAX_BORROWED_MIXINS:
+        raise ValueError(
+            f"Anti-Frankenstein Guard: at most {MAX_BORROWED_MIXINS} borrowed_mixins allowed (got {len(normalized)})"
+        )
+    return normalized
 
 
 def _validate_comm_mode(value):
@@ -214,6 +257,12 @@ class WorkspaceLockToken:
     _seal: object
 
 
+def _path_overlap_ci(first, second):
+    a = branch_relative(first).casefold()
+    b = branch_relative(second).casefold()
+    return a == b or a.startswith(b + "/") or b.startswith(a + "/")
+
+
 def _expected_write_locks(rel, *, new, root=None):
     layout = detect_layout(root) if root is not None else None
     reg_path = layout.branch_registry_path if layout is not None else REGISTRY
@@ -237,6 +286,8 @@ def _expected_write_locks(rel, *, new, root=None):
         return {f"{branch}/state/.work.lock"}
     if tail == "_project/plan_lock.json":
         return {f"{branch}/state/.plan-lock.lock"}
+    if tail == W5_SUBLOOP_REL:
+        return {f"{branch}/{W5_SUBLOOP_LOCK}"}
     if tail.startswith("state/checkpoints/"):
         components = tail.split("/")
         if len(components) >= 4:
@@ -302,7 +353,7 @@ def write_data(root, rel, value, authorize=_no_authorization_required, *, lock_t
             raise
     try:
         if not new:
-            os.replace(staged, destination)
+            atomic_replace_with_retry(staged, destination, replace_fn=os.replace)
         elif os.name == "nt":
             os.rename(staged, destination)
         else:
@@ -612,13 +663,19 @@ class ProjectFactory:
             pdp_data = strict_json_loads(pdp_bytes.decode("utf-8-sig"))
         except (UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
             raise ValueError(f"invalid _project/pdp.json: {exc}") from exc
-        expected_keys = {
+        required_keys = {
             "schema_version", "pdp_id", "pdp_version", "pdp_sha256",
             "base_project_type", "local_overlay_paths", "last_reviewed_at",
         }
-        if (not isinstance(pdp_data, dict) or set(pdp_data) != expected_keys
+        if (not isinstance(pdp_data, dict)
+                or not (required_keys <= set(pdp_data) <= required_keys | {"borrowed_mixins"})
                 or type(pdp_data["schema_version"]) is not int or pdp_data["schema_version"] != 1):
             raise ValueError("invalid _project/pdp.json schema")
+        normalized_mixins = (
+            normalize_borrowed_mixins(pdp_data["borrowed_mixins"], primary_type=manifest.project_type)
+            if "borrowed_mixins" in pdp_data
+            else []
+        )
         pdp_id = slug(pdp_data["pdp_id"])
         pdp_version = pdp_data["pdp_version"]
         pdp_sha256 = pdp_data["pdp_sha256"]
@@ -692,7 +749,7 @@ class ProjectFactory:
                 f"differs from upstream ({up_version}, {up_sha[:12]}); review diff and update pin explicitly "
                 "without modifying local_overlay_paths"
             )
-        return {
+        res = {
             "status": "VERIFIED",
             "pdp_id": pdp_id,
             "pdp_version": pdp_version,
@@ -700,6 +757,9 @@ class ProjectFactory:
             "preset_path": pdp_preset_rel,
             "local_overlay_paths": normalized_overlays,
         }
+        if "borrowed_mixins" in pdp_data:
+            res["borrowed_mixins"] = normalized_mixins
+        return res
 
     def _validate_ready_state_text(self, project_id, manifest, state_rel, state_text, *, authorize_read=None):
         if not state_text.strip():
@@ -1109,22 +1169,44 @@ class ProjectFactory:
                 f"Plan Red-Team Gate unresolved: {critical_findings_count} critical finding(s) require resolutions"
             )
 
-        self.ensure_active(project_id)
         rel_plan = branch_relative(plan_path)
         if rel_plan.casefold().startswith(("work/web_returns/", "work/web_packs/")):
             raise ValueError(f"W2 Plan Lock rejects quarantined Web-AI path as plan artifact: {rel_plan}")
         prefix = f"{self.projects_dir}/{project_id}"
         full_plan_rel = f"{prefix}/{rel_plan}"
-        if authorize_read is not None:
-            authorize_read(full_plan_rel)
-        locked_sha = file_hash(self.resolve_project_path(project_id, rel_plan))
-
+        lifecycle_lock = f"{prefix}/{LIFECYCLE_LOCK}"
         lock_rel = f"{prefix}/_project/plan_lock.json"
         lock_file = f"{prefix}/state/.plan-lock.lock"
-        for path in (lock_rel, lock_rel + ".tmp", lock_file):
+        for path in (lifecycle_lock, lock_rel, lock_rel + ".tmp", lock_file):
             authorize(path)
         confined(self.root, f"{prefix}/state").mkdir(parents=True, exist_ok=True)
-        with workspace_lock(self.root, lock_file, authorize) as lock_token:
+        with workspace_lock(self.root, lifecycle_lock, authorize), \
+                workspace_lock(self.root, lock_file, authorize) as lock_token:
+            self.ensure_active(project_id)
+            subloop = self.read_w5_subloop(project_id)
+            w5_cycle_id = None
+            w5_recon_sha = None
+            if subloop is not None and subloop["status"] == "OPEN" and subloop["mode"] == "full_v2_upgrade":
+                recon_rel = subloop["recon_path"]
+                full_recon_rel = f"{prefix}/{recon_rel}"
+                if authorize_read is not None:
+                    authorize_read(full_recon_rel)
+                recon_target = self.resolve_project_path(project_id, recon_rel)
+                if not recon_target.is_file():
+                    raise ValueError(
+                        f"W5 Nested Regression BLOCKED: complete Sub-W1 delta recon at {recon_rel} "
+                        "before Sub-W2 'project lock-plan'"
+                    )
+                recon_bytes, _ = stable_read(self.root, full_recon_rel)
+                if not recon_bytes.decode("utf-8-sig", errors="replace").strip():
+                    raise ValueError(
+                        f"W5 Nested Regression BLOCKED: Sub-W1 delta recon file {recon_rel} is empty"
+                    )
+                w5_cycle_id = subloop["cycle_id"]
+                w5_recon_sha = digest(recon_bytes)
+            if authorize_read is not None:
+                authorize_read(full_plan_rel)
+            locked_sha = file_hash(self.resolve_project_path(project_id, rel_plan))
             payload = {
                 "schema_version": 1,
                 "project_id": project_id,
@@ -1139,6 +1221,9 @@ class ProjectFactory:
                 "user_approved": True,
                 "locked_at": datetime.now(timezone.utc).isoformat(),
             }
+            if w5_cycle_id is not None:
+                payload["w5_cycle_id"] = w5_cycle_id
+                payload["w5_recon_sha256"] = w5_recon_sha
             record = {**payload, "hash": record_hash(payload)}
             write_data(self.root, lock_rel, record, authorize, lock_token=lock_token)
         return record
@@ -1157,12 +1242,15 @@ class ProjectFactory:
             authorize_read(lock_rel)
         raw_bytes, _ = stable_read(self.root, lock_rel)
         data = strict_json_loads(raw_bytes.decode("utf-8-sig"))
-        expected_keys = {
+        base_keys = {
             "schema_version", "project_id", "plan_wave", "plan_path", "draft_sha256",
             "locked_plan_sha256", "critic_provenance", "critic_model",
             "critical_findings_count", "resolutions", "user_approved", "locked_at", "hash",
         }
-        if (not isinstance(data, dict) or set(data) != expected_keys
+        w5_opt_keys = {"w5_cycle_id", "w5_recon_sha256"}
+        extra_keys = set(data) - base_keys if isinstance(data, dict) else set()
+        if (not isinstance(data, dict) or not base_keys.issubset(set(data))
+                or extra_keys not in (set(), w5_opt_keys)
                 or type(data["schema_version"]) is not int or data["schema_version"] != 1
                 or data["project_id"] != manifest.project_id
                 or type(data["plan_wave"]) is not int or data["plan_wave"] not in (1, 2)
@@ -1170,7 +1258,12 @@ class ProjectFactory:
                 or data["user_approved"] is not True
                 or type(data["critical_findings_count"]) is not int or data["critical_findings_count"] < 0
                 or not isinstance(data["resolutions"], list)
-                or len(data["resolutions"]) < data["critical_findings_count"]):
+                or len(data["resolutions"]) < data["critical_findings_count"]
+                or (extra_keys and (
+                    not isinstance(data["w5_cycle_id"], str) or not data["w5_cycle_id"].strip()
+                    or not isinstance(data["w5_recon_sha256"], str)
+                    or not HEX.fullmatch(data["w5_recon_sha256"])
+                ))):
             raise ValueError("W2 Plan Lock BLOCKED: invalid _project/plan_lock.json record")
         payload = {k: v for k, v in data.items() if k != "hash"}
         if data["hash"] != record_hash(payload):
@@ -1187,6 +1280,32 @@ class ProjectFactory:
                 f"W3 Plan Lock SHA mismatch: {rel_plan} changed after lock; "
                 "run Plan Wave 2 re-critique and 'project lock-plan'"
             )
+        subloop = self.read_w5_subloop(project_id)
+        if subloop is not None and subloop["status"] == "OPEN" and subloop["mode"] == "full_v2_upgrade":
+            if (
+                (subloop.get("baseline_plan_lock_hash") is not None
+                 and data["hash"] == subloop["baseline_plan_lock_hash"])
+                or data.get("w5_cycle_id") != subloop["cycle_id"]
+            ):
+                raise ValueError(
+                    "W5 Nested Regression BLOCKED: stale v1 plan_lock.json; "
+                    "complete Sub-W1 delta recon and run Sub-W2 'project lock-plan' on the v2 plan before Sub-W3 build"
+                )
+            recon_rel = subloop["recon_path"]
+            full_recon_rel = f"{prefix}/{recon_rel}"
+            if authorize_read is not None:
+                authorize_read(full_recon_rel)
+            recon_target = self.resolve_project_path(project_id, recon_rel)
+            if not recon_target.is_file():
+                raise ValueError(
+                    f"W5 Nested Regression BLOCKED: Sub-W1 delta recon file {recon_rel} is missing after Sub-W2 lock"
+                )
+            recon_bytes, _ = stable_read(self.root, full_recon_rel)
+            if not recon_bytes.decode("utf-8-sig", errors="replace").strip() or digest(recon_bytes) != data["w5_recon_sha256"]:
+                raise ValueError(
+                    f"W5 Nested Regression BLOCKED: Sub-W1 delta recon {recon_rel} changed after Sub-W2 lock-plan; "
+                    "re-run Sub-W2 'project lock-plan'"
+                )
         return {
             "status": "VERIFIED",
             "plan_path": rel_plan,
@@ -1195,6 +1314,210 @@ class ProjectFactory:
             "critic_provenance": data["critic_provenance"],
             "critic_model": data["critic_model"],
         }
+
+    def is_w3_stage_active(self, project_id):
+        """Return True iff _project/state.md explicitly declares active stage W3 (never triggers on W1/W2)."""
+        # WHY: Control-plane W3 stage check runs unconditionally like ensure_active()
+        # so narrow worker JOBs can neither crash non-W3 tasks nor evade W3 plan-lock.
+        self.validate(project_id)
+        state_rel = f"{self.projects_dir}/{project_id}/_project/state.md"
+        state_path = confined(self.root, state_rel)
+        if not state_path.is_file():
+            return False
+        raw_bytes, _ = stable_read(self.root, state_rel)
+        text = raw_bytes.decode("utf-8-sig", errors="replace")
+        stage_re = re.compile(
+            r"^(?:current\s+stage|active\s+stage|stage|current\s+wave|active\s+wave|wave|current\s+phase|active\s+phase|phase)"
+            r"\s*[:\-]\s*(.+)$",
+            re.IGNORECASE,
+        )
+        w3_val_re = re.compile(r"^(?:W3|W3_BUILD|BUILD_W3)\b", re.IGNORECASE)
+        for raw_line in text.splitlines():
+            clean = raw_line.strip()
+            clean = re.sub(r"^#+\s*", "", clean)
+            clean = re.sub(r"^[-*+]\s+", "", clean)
+            clean = clean.replace("**", "").replace("__", "").replace("`", "").strip()
+            match = stage_re.match(clean)
+            if match and w3_val_re.match(match.group(1).strip()):
+                return True
+        return False
+
+    def requires_w5_upgrade_plan_lock(self, project_id):
+        """Return True iff an OPEN W5 full_v2_upgrade cycle requires Sub-W2 plan_lock before Sub-W3 build."""
+        subloop = self.read_w5_subloop(project_id)
+        return bool(subloop is not None and subloop["status"] == "OPEN" and subloop["mode"] == "full_v2_upgrade")
+
+    def read_w5_subloop(self, project_id):
+        """Control-plane read of optional _project/w5_subloop.json (fail-closed on tampering)."""
+        manifest = self.validate(project_id)
+        rel = f"{self.projects_dir}/{project_id}/{W5_SUBLOOP_REL}"
+        target = confined(self.root, rel)
+        if not target.exists():
+            return None
+        raw_bytes, _ = stable_read(self.root, rel)
+        data = strict_json_loads(raw_bytes.decode("utf-8-sig"))
+        expected_keys = {
+            "schema_version", "project_id", "cycle_id", "status", "mode", "target_deliverable",
+            "recon_path", "frozen_deliverables", "baseline_plan_lock_hash", "updated_at", "hash",
+        }
+        if (
+            not isinstance(data, dict)
+            or set(data) != expected_keys
+            or type(data["schema_version"]) is not int
+            or data["schema_version"] != 1
+            or data["project_id"] != manifest.project_id
+            or not isinstance(data["cycle_id"], str)
+            or not data["cycle_id"].strip()
+            or data["status"] not in {"OPEN", "CLOSED"}
+            or data["mode"] not in VALID_W5_SUBLOOP_MODES
+            or not isinstance(data["frozen_deliverables"], list)
+            or not all(isinstance(x, str) and x.strip() for x in data["frozen_deliverables"])
+        ):
+            raise ValueError("W5 subloop BLOCKED: invalid _project/w5_subloop.json schema")
+        payload = {k: v for k, v in data.items() if k != "hash"}
+        if data["hash"] != record_hash(payload):
+            raise ValueError("W5 subloop BLOCKED: _project/w5_subloop.json hash integrity mismatch")
+        branch_relative(data["target_deliverable"])
+        branch_relative(data["recon_path"])
+        for frel in data["frozen_deliverables"]:
+            branch_relative(frel)
+        return data
+
+    def open_w5_subloop(
+        self,
+        project_id,
+        *,
+        mode,
+        target_deliverable="deliverables/v2",
+        recon_path="research/w5_delta_recon.md",
+        frozen_deliverables=("deliverables/v1",),
+        abort_open_upgrade=False,
+        authorize=_no_authorization_required,
+        authorize_read=None,
+    ):
+        """Open a causally governed W5 maintenance or nested regression cycle while keeping frozen deliverables permanent."""
+        slug(project_id)
+        if mode not in VALID_W5_SUBLOOP_MODES:
+            raise ValueError(f"invalid W5 subloop mode {mode!r}; expected one of {VALID_W5_SUBLOOP_MODES}")
+        norm_target = branch_relative(target_deliverable)
+        norm_recon = branch_relative(recon_path)
+        if norm_recon.casefold().startswith(("work/web_returns/", "work/web_packs/")):
+            raise ValueError(f"W5 subloop rejects quarantined Web-AI path as recon artifact: {norm_recon}")
+        requested_frozen = [branch_relative(p) for p in frozen_deliverables if isinstance(p, str) and p.strip()]
+        if not requested_frozen:
+            requested_frozen = ["deliverables/v1"]
+
+        prefix = f"{self.projects_dir}/{project_id}"
+        lifecycle_lock = f"{prefix}/{LIFECYCLE_LOCK}"
+        sub_rel = f"{prefix}/{W5_SUBLOOP_REL}"
+        lock_rel = f"{prefix}/{W5_SUBLOOP_LOCK}"
+        for path in (lifecycle_lock, sub_rel, sub_rel + ".tmp", lock_rel):
+            authorize(path)
+        confined(self.root, f"{prefix}/state").mkdir(parents=True, exist_ok=True)
+        with workspace_lock(self.root, lifecycle_lock, authorize), \
+                workspace_lock(self.root, lock_rel, authorize) as lock_token:
+            self.ensure_active(project_id)
+            existing = self.read_w5_subloop(project_id)
+            if (
+                existing is not None
+                and existing["status"] == "OPEN"
+                and existing["mode"] == "full_v2_upgrade"
+                and not abort_open_upgrade
+            ):
+                try:
+                    self.verify_plan_lock(project_id, authorize_read=authorize_read)
+                except ValueError as exc:
+                    raise ValueError(
+                        "W5 Nested Regression BLOCKED: active full_v2_upgrade cannot be replaced or downgraded "
+                        "before Sub-W2 'project lock-plan' succeeds (pass --abort to explicitly cancel)"
+                    ) from exc
+            merged_by_ci = {}
+            for frel in [*(existing["frozen_deliverables"] if existing is not None else []), *requested_frozen]:
+                key = frel.casefold()
+                if key not in merged_by_ci:
+                    merged_by_ci[key] = frel
+            norm_frozen = sorted(merged_by_ci.values())
+            for frel in norm_frozen:
+                if mode == "full_v2_upgrade" and _path_overlap_ci(norm_target, frel):
+                    raise ValueError(
+                        f"W5 immutable deliverable guard: target_deliverable '{norm_target}' cannot overlap frozen '{frel}'"
+                    )
+            baseline_hash = None
+            plan_lock_rel = f"{prefix}/_project/plan_lock.json"
+            plan_lock_path = confined(self.root, plan_lock_rel)
+            if plan_lock_path.exists():
+                if authorize_read is not None:
+                    authorize_read(plan_lock_rel)
+                raw_pl, _ = stable_read(self.root, plan_lock_rel)
+                pl_obj = strict_json_loads(raw_pl.decode("utf-8-sig"))
+                if isinstance(pl_obj, dict) and isinstance(pl_obj.get("hash"), str):
+                    baseline_hash = pl_obj["hash"]
+            payload = {
+                "schema_version": 1,
+                "project_id": project_id,
+                "cycle_id": uuid.uuid4().hex[:12],
+                "status": "OPEN",
+                "mode": mode,
+                "target_deliverable": norm_target,
+                "recon_path": norm_recon,
+                "frozen_deliverables": norm_frozen,
+                "baseline_plan_lock_hash": baseline_hash,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+            record = {**payload, "hash": record_hash(payload)}
+            write_data(self.root, sub_rel, record, authorize, lock_token=lock_token)
+        return record
+
+    def close_w5_subloop(
+        self,
+        project_id,
+        *,
+        abort=False,
+        authorize=_no_authorization_required,
+        authorize_read=None,
+    ):
+        """Close an active W5 subloop while keeping frozen_deliverables permanently immutable."""
+        slug(project_id)
+        prefix = f"{self.projects_dir}/{project_id}"
+        lifecycle_lock = f"{prefix}/{LIFECYCLE_LOCK}"
+        sub_rel = f"{prefix}/{W5_SUBLOOP_REL}"
+        lock_rel = f"{prefix}/{W5_SUBLOOP_LOCK}"
+        for path in (lifecycle_lock, sub_rel, sub_rel + ".tmp", lock_rel):
+            authorize(path)
+        confined(self.root, f"{prefix}/state").mkdir(parents=True, exist_ok=True)
+        with workspace_lock(self.root, lifecycle_lock, authorize), \
+                workspace_lock(self.root, lock_rel, authorize) as lock_token:
+            self.ensure_active(project_id)
+            existing = self.read_w5_subloop(project_id)
+            if existing is None:
+                raise ValueError("no W5 subloop record exists to close")
+            if (
+                existing["status"] == "OPEN"
+                and existing["mode"] == "full_v2_upgrade"
+                and not abort
+            ):
+                try:
+                    self.verify_plan_lock(project_id, authorize_read=authorize_read)
+                except ValueError as exc:
+                    raise ValueError(
+                        "W5 Nested Regression BLOCKED: cannot close unfinished full_v2_upgrade "
+                        "without verified Sub-W2 plan_lock (pass --abort to explicitly cancel)"
+                    ) from exc
+            payload = {
+                "schema_version": 1,
+                "project_id": project_id,
+                "cycle_id": existing["cycle_id"],
+                "status": "CLOSED",
+                "mode": existing["mode"],
+                "target_deliverable": existing["target_deliverable"],
+                "recon_path": existing["recon_path"],
+                "frozen_deliverables": existing["frozen_deliverables"],
+                "baseline_plan_lock_hash": existing["baseline_plan_lock_hash"],
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+            record = {**payload, "hash": record_hash(payload)}
+            write_data(self.root, sub_rel, record, authorize, lock_token=lock_token)
+        return record
 
     def lifecycle(self, project_id, *, include_local=None):
         manifest = self.validate(project_id, include_local=include_local)
@@ -1282,6 +1605,7 @@ class ProjectFactory:
         *,
         authorize=_no_authorization_required,
         pdp_id=None,
+        borrowed_mixins=(),
         authorize_read=None,
         comm_mode=None,
         track_registry=False,
@@ -1291,11 +1615,15 @@ class ProjectFactory:
             raise ValueError("expected a ProjectManifest")
         validate_project_slug(manifest.project_id, self.layout)
         resolved_comm_mode = _validate_comm_mode(comm_mode) if comm_mode is not None else COMM_MODE_DEFAULT
+        normalized_mixins = normalize_borrowed_mixins(borrowed_mixins, primary_type=manifest.project_type)
+        effective_pdp_id = pdp_id if pdp_id is not None else (manifest.project_type if normalized_mixins else None)
         template = self._template(manifest.project_type)
         pdp_pin = (
-            _load_pdp_pin(self.root, self.layout, pdp_id, manifest.project_type, authorize_read=authorize_read)
-            if pdp_id is not None else None
+            _load_pdp_pin(self.root, self.layout, effective_pdp_id, manifest.project_type, authorize_read=authorize_read)
+            if effective_pdp_id is not None else None
         )
+        if pdp_pin is not None and normalized_mixins:
+            pdp_pin = {**pdp_pin, "borrowed_mixins": normalized_mixins}
         branch = f"{self.projects_dir}/{manifest.project_id}"
         target_registry = self.registry_path if track_registry else self.local_registry_path
         lock = self.registry_lock_path
@@ -1335,6 +1663,7 @@ class ProjectFactory:
             target_projects = self._read_registry_file(target_registry, authorize_read=authorize_read)
             destination.parent.mkdir(exist_ok=True)
             destination.mkdir()
+            registry_written = False
             try:
                 for name in template["directories"]:
                     confined(self.root, f"{branch}/{name}").mkdir(parents=True)
@@ -1373,10 +1702,11 @@ class ProjectFactory:
                     "schema_version": 1,
                     "projects": [asdict(target_projects[key]) for key in sorted(target_projects)],
                 }, authorize, lock_token=lock_token)
+                registry_written = True
             except Exception:
                 # Roll back only the directory created exclusively by this call.
                 checked = confined(self.root, branch)
-                if checked == destination and manifest.project_id not in self._registry(include_local=True):
+                if checked == destination and not registry_written:
                     shutil.rmtree(checked)
                 raise
         return manifest

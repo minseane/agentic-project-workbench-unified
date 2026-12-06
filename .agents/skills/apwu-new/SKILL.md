@@ -6,7 +6,7 @@ description: >-
   and W1 handoff without writing or installing anything before Gate 1 approval.
 license: AGPL-3.0
 ---
-# GENERATED FROM docs/new-onboarding.md sha256=ab6c6334955d637770e99ac3fb39c8fd70fb4849004218a1cfa7efc29bea454c
+# GENERATED FROM docs/new-onboarding.md sha256=2e2578cf26f76fe61559840c8573e8ceaf127ab2376089dd390380688cd23e36
 
 # APWU `/apwu-new` (Cross-ADE Onboarding Projection)
 

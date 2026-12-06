@@ -5,7 +5,7 @@ One-page guide to `agent-workbench` modules (`src/workbench_core/`), dependency 
 ## 1. Layered Module Map
 
 ```text
-cli.py / doctor.py  ->  workflow.py / orchestration.py / projects.py / web_bridge.py / ledger.py
+cli.py / doctor.py  ->  evolution.py / workflow.py / orchestration.py / projects.py / web_bridge.py / ledger.py
                     ->  router.py / loader.py / catalog.py / skills_sync.py
                     ->  host.py / runtimes.py / sync_capabilities.py / linter.py
                     ->  layout.py / paths.py / models.py / frontmatter.py
@@ -20,11 +20,11 @@ cli.py / doctor.py  ->  workflow.py / orchestration.py / projects.py / web_bridg
 | `router.py` & `workflow.py` | Lexical + trigger skill selection bounded by `Job` read/write allowlists (`models.py`); `build_oss` keeps static `CORE`/`GENERAL` scopes |
 | `projects.py`, `web_bridge.py` & `orchestration.py` | Registry-backed branch creation (`workspaces/`, `research/00_onboarding_recon.md`), atomic `project ready`, Plan Red-Team Lock (`_project/plan_lock.json`), optional offline Big-3 Web-AI bridge (`pack-context` / `ingest-return` behind Dual Group `D` lock), and hash-chained lifecycle/tasks |
 | `host.py`, `runtimes.py`, `sync_capabilities.py` | Live-overlaid host inventory (`cli`/`mcp`/`plugin` + endpoint `identity_hash`), OS-aware probing, config-driven runtime policies (`runtime_profiles.json` neutral defaults + `.local.json`), and QA runtime fallback |
-| `linter.py`, `doctor.py`, `cli.py` | Fast `L01–L08` checks (`--base-ref`, optional `private_leak_rules.json`, OSS README hygiene & shared leak scanner), `doctor` diagnostics, unified `verify-core` gate |
+| `linter.py`, `evolution.py`, `doctor.py`, `cli.py` | Fast `L01–L08` checks (escaped leak rules, OSS README hygiene), opt-out Living Evolution Radar (`evolution-*` dual Git/ZIP watermarks & `DECISION_LEDGER.md <= 150L`), `doctor` (`--check-update`, `--check-workspaces`), unified `verify-core` gate |
 
 ## 2. Hard Invariants
 
-1. **Zero external runtime dependencies:** Pure Python 3.11–3.13 standard library only (`dependencies = []`).
+1. **Zero external runtime dependencies:** Pure Python 3.11–3.15 standard library only (`dependencies = []`).
 2. **AGPL-3.0 compatible vendored licenses only:** Every pack in `skills/third-party/` must include a verified `MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, or `AGPL-3.0` license file (`CC-BY-NC` and unlicensed repos are strictly rejected).
 3. **Cooperative local confinement (not an OS-kernel sandbox):** `safe_path()`, `stable_read()`, and `confined()` reject path escapes, symlinks, Windows junctions, non-regular files, and unrecognized hard-link aliases (while allowing recognized `.tmp`/`.integrating` atomic aliases).
 4. **Fail-safe host, inventory & local project registry separation:** Tracked `config/*.json` and `config/project_registry.json` stay neutral seeds; new user projects register in git-ignored `config/project_registry.local.json` by default (`--track-registry` opt-in for tracked seeds; shared trusted-local metadata boundary across local branches).

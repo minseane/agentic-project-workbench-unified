@@ -22,10 +22,47 @@ _NEGATION_PARENTHETICAL_RE = re.compile(
 _NEGATION_SPAN_RE = re.compile(
     r"(?i)(?:\b(?:no\s+need\s+(?:for|to)|do\s+not|don['’]?t|without|skip|avoid|never)\b|\bkhông\s+(?:dùng|cần)\b)"
     r"(?:[,\s]+please\b)?"
-    r"(?:(?!(?:\b(?:but|however|instead|please|nhưng)\b|,\s*only\b|[.;:!?\n])).)*"
+    r"(?:(?!(?:\b(?:but|however|instead|please|nhưng)\b|"
+    r",\s*(?:only|then|instead|still|just|also|check|verify|validate|test|run|build|create|write|read|edit|update|"
+    r"design|route|find|search|load|inspect|analyze|audit|review|summarize|summarise|translate|convert|export|import|"
+    r"sync|deploy|package|release|debug|fix|implement|generate|extract|parse|format|refactor|optimize|scan|list|show|"
+    r"compare|merge|archive|record|use|keep|preserve|dịch|tóm|kiểm|tạo|viết|đọc|sửa|chạy|tìm|quét|xuất|nhập|đồng|"
+    r"gộp|lưu|giữ|phân|đánh|soát|thiết|triển)\b|"
+    r"[.;:!?\n])).)*"
 )
 _ES_ENDINGS = ("ches", "shes", "xes", "ses", "zes")
 _DEDUPE_CONSONANTS = frozenset("bdgmnprt")
+_SILENT_E_ROOTS = frozenset({
+    "us", "reus", "sav", "cod", "typ", "fil", "lin", "rul", "gat", "stat", "scop", "nam",
+    "writ", "mak", "tak", "giv", "mov", "shar", "stor", "restor", "explor", "ignor",
+    "compar", "prepar", "declar", "past", "pars", "clos", "choos", "caus", "paus", "brows",
+    "leas", "releas", "increas", "decreas", "eras", "phas", "merg", "chang", "manag",
+    "arrang", "exchang", "stag", "pag", "guid", "hid", "slid", "scal", "stal", "compil",
+    "profil", "schedul", "delet", "complet", "not", "quot", "sync",
+}) - {"sync"}
+_SILENT_E_SUFFIXES = (
+    "at", "ut", "iz", "yz", "os", "ur", "ir", "ud", "id", "dg", "rg",
+    "uc", "ac", "nc", "rc", "lv", "rv", "ov", "ev", "av", "iv", "uv",
+    "bl", "dl", "gl", "pl", "tl", "zl",
+)
+_SILENT_E_EXCEPTIONS = frozenset({
+    "sync", "limit", "audit", "edit", "visit", "wait", "suit", "quit", "split", "commit",
+    "submit", "emit", "omit", "permit", "format", "combat", "repeat", "treat", "beat",
+    "seat", "heat", "chat", "flat", "float", "coat", "boat", "shout", "scout", "about",
+    "build", "guild", "avoid", "void", "liquid", "solid", "valid", "rapid", "rigid",
+    "fluid", "occur", "blur", "slur", "spur", "pour", "tour", "sour", "flour", "scour",
+    "devour", "arc", "panic",
+})
+
+
+def _restore_silent_e(root, *, deduped=False):
+    if deduped:
+        return root
+    if root in _SILENT_E_ROOTS:
+        return root + "e"
+    if len(root) >= 4 and root not in _SILENT_E_EXCEPTIONS and root.endswith(_SILENT_E_SUFFIXES):
+        return root + "e"
+    return root
 
 
 def _stem(word):
@@ -35,16 +72,22 @@ def _stem(word):
         return word[:-3] + "y"
     if word.endswith("ing"):
         root = word[:-3]
-        if len(root) >= 4:
-            if len(root) >= 5 and root[-1] == root[-2] and root[-1] in _DEDUPE_CONSONANTS:
+        if len(root) >= 2:
+            deduped = False
+            if len(root) >= 4 and root[-1] == root[-2] and root[-1] in _DEDUPE_CONSONANTS:
                 root = root[:-1]
-            return root
+                deduped = True
+            if len(root) >= 4 or root in _SILENT_E_ROOTS:
+                return _restore_silent_e(root, deduped=deduped)
     if word.endswith("ed"):
         root = word[:-2]
-        if len(root) >= 4:
-            if len(root) >= 5 and root[-1] == root[-2] and root[-1] in _DEDUPE_CONSONANTS:
+        if len(root) >= 2:
+            deduped = False
+            if len(root) >= 4 and root[-1] == root[-2] and root[-1] in _DEDUPE_CONSONANTS:
                 root = root[:-1]
-            return root
+                deduped = True
+            if len(root) >= 4 or root in _SILENT_E_ROOTS:
+                return _restore_silent_e(root, deduped=deduped)
     if word.endswith(_ES_ENDINGS) and len(word) >= 6:
         return word[:-2]
     if word.endswith("s") and not word.endswith(("ss", "us", "is")) and len(word) >= 5:

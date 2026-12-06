@@ -14,6 +14,7 @@ from .paths import (
     HEX,
     JSON_MISSING,
     _safe_link_count,
+    atomic_replace_with_retry,
     is_junction,
     json_bytes,
     read_json,
@@ -38,6 +39,21 @@ V2_POLICY = "03_CAPABILITY_ROUTING/config/skill_v2_policy.json"
 BRANCH_REGISTRY = "04_PROJECT_FACTORY/PROJECT_BRANCH_REGISTRY.json"
 IMPORTED_FILES = LIBRARY + "/registry/IMPORTED_SKILL_FILES_SHA256_MANIFEST_V0.1.json"
 PARTITIONS = {"main": "main", "secondary": "secondary", "secondary_design": "design"}
+_ALLOWED_RULE_KEYS = frozenset({"dependencies", "supported_hosts", "negative_triggers", "positive_triggers", "conflicts_with"})
+_COMPACT_CATALOG_MAX_BYTES = 50 * 1024
+
+
+def _raise_walk_error(exc):
+    raise ValueError(f"unable to inspect upstream pack directory {getattr(exc, 'filename', '')!r}: {exc}") from exc
+
+
+def _validate_rule_entry(sid, rule):
+    if not isinstance(rule, dict):
+        raise ValueError(f"routing rule for {sid} must be a JSON object")
+    extra = set(rule) - _ALLOWED_RULE_KEYS
+    if extra:
+        raise ValueError(f"unsupported routing rule keys for {sid}: {sorted(extra)}")
+    return rule
 CANDIDATE_DEPENDENCIES = {
     "bmad-deep-recon": "runtime:bmad-project",
     "bmad-review": "runtime:bmad-project",
@@ -104,9 +120,7 @@ def _canonical(root, exclusions, rules):
             rel = f"{partition}/skills/{skill_id}/SKILL.md"
             if skill_id in exclusions or rel not in expected or rel in found:
                 raise ValueError(f"invalid canonical Skill: {rel}")
-            rule = rules.get(skill_id, {})
-            if set(rule) - {"dependencies", "supported_hosts", "negative_triggers", "positive_triggers", "conflicts_with"}:
-                raise ValueError(f"unsupported routing rule: {skill_id}")
+            rule = _validate_rule_entry(skill_id, rules.get(skill_id, {}))
             result.append(_record(lib_root, f"{LOCAL}/{rel}", expected[rel], skill_id,
                                   key=skill_id, partition=partition, status="canonical",
                                   route_enabled=True, source_version="0.3.7",
@@ -504,7 +518,7 @@ def verify_upstream_license(upstream_dir):
         raise ValueError(f"conflicting top-level license types in {upath.name}: {spdx_found}")
 
     seen_lic = set(lic_paths)
-    for dirpath, dirnames, filenames in os.walk(upath, followlinks=False):
+    for dirpath, dirnames, filenames in os.walk(upath, followlinks=False, onerror=_raise_walk_error):
         cur_dir = Path(dirpath)
         kept = []
         for dname in sorted(dirnames):
@@ -576,7 +590,7 @@ def build_oss(root):
                 raise ValueError(f"duplicate OSS core skill id: {sid}")
             seen_ids.add(sid)
             rel = f"skills/core/{sid}/SKILL.md"
-            rule = rules.get(sid, {})
+            rule = _validate_rule_entry(sid, rules.get(sid, {}))
             rec = _record(
                 root_path,
                 rel,
@@ -601,6 +615,12 @@ def build_oss(root):
                 raise ValueError(f"core skill {sid} must declare an approved OSS license in frontmatter, got {core_lic!r}")
             if root_spdx is not None and core_lic != root_spdx:
                 raise ValueError(f"core skill {sid} license {core_lic!r} differs from repository LICENSE {root_spdx!r}")
+            bad_issues = [
+                iss for iss in rec.get("issues", ())
+                if not iss.startswith("missing:") or iss in {"missing:name", "missing:description"}
+            ]
+            if bad_issues or not str(rec.get("name") or "").strip() or not str(rec.get("description") or "").strip():
+                raise ValueError(f"core skill {sid} has invalid SKILL.md frontmatter: {bad_issues or ['empty name/description']}")
             rec["source"]["license"] = core_lic
             canonical.append(rec)
 
@@ -614,8 +634,8 @@ def build_oss(root):
                     raise ValueError(f"duplicate OSS skill id across packs: {sid}")
                 seen_ids.add(sid)
                 rel = f"skills/third-party/{upstream_dir.name}/{sid}/SKILL.md"
-                rule = rules.get(sid, {})
-                canonical.append(_record(
+                rule = _validate_rule_entry(sid, rules.get(sid, {}))
+                rec = _record(
                     root_path,
                     rel,
                     None,
@@ -638,7 +658,17 @@ def build_oss(root):
                     reference_hashes=_oss_reference_hashes(root_path, rel),
                     variants=[],
                     **({"dependencies": []} | rule),
-                ))
+                )
+                bad_issues = [
+                    iss for iss in rec.get("issues", ())
+                    if not iss.startswith("missing:") or iss in {"missing:name", "missing:description"}
+                ]
+                if bad_issues or not str(rec.get("name") or "").strip() or not str(rec.get("description") or "").strip():
+                    raise ValueError(
+                        f"third-party skill {upstream_dir.name}/{sid} has invalid SKILL.md frontmatter: "
+                        f"{bad_issues or ['empty name/description']}"
+                    )
+                canonical.append(rec)
 
     # Validate routing rule keys and symmetric conflicts_with invariants across discovered skills.
     unknown_rule_keys = sorted(set(rules) - seen_ids)
@@ -681,6 +711,7 @@ def build_oss(root):
 
 
 OSS_COMPACT_REGISTRY = "skills/registry/skills_catalog_compact.json"
+OSS_MECHANISMS = "skills/registry/mechanisms.json"
 
 
 def _concise_summary(description):
@@ -693,7 +724,7 @@ def _concise_summary(description):
 
 
 def build_oss_compact(index_payload):
-    """Build a lightweight (< 25 KB) agent-browsable catalog from the full OSS skill index."""
+    """Build a lightweight (< 50 KB) agent-browsable catalog from the full OSS skill index."""
     rows = []
     for entry in index_payload.get("canonical", []):
         src = entry.get("source") or {}
@@ -750,11 +781,11 @@ def _atomic_pair_write(target, payload_bytes, companion_target=None, companion_b
                 tmp_companion = _write_exclusive_temp(
                     companion_target.parent, f".{companion_target.name}.", ".tmp", companion_bytes
                 )
-            os.replace(tmp_primary, target)
+            atomic_replace_with_retry(tmp_primary, target, replace_fn=os.replace)
             tmp_primary = None
             replaced_primary = True
             if companion_target is not None:
-                os.replace(tmp_companion, companion_target)
+                atomic_replace_with_retry(tmp_companion, companion_target, replace_fn=os.replace)
                 tmp_companion = None
             committed = True
         except Exception as exc:
@@ -762,7 +793,7 @@ def _atomic_pair_write(target, payload_bytes, companion_target=None, companion_b
             if not committed and replaced_primary:
                 if had_primary and backup_primary is not None and backup_primary.exists():
                     try:
-                        os.replace(backup_primary, target)
+                        atomic_replace_with_retry(backup_primary, target, replace_fn=os.replace)
                         backup_primary = None
                     except OSError:
                         rollback_failed = True
@@ -794,7 +825,14 @@ def write_oss_registry(root, path=OSS_REGISTRY):
     if path == OSS_REGISTRY:
         compact_target = safe_path(root, OSS_COMPACT_REGISTRY)
         compact_bytes = json_bytes(build_oss_compact(payload))
+        if len(compact_bytes) >= _COMPACT_CATALOG_MAX_BYTES:
+            raise ValueError(
+                f"OSS compact skill catalog size ({len(compact_bytes)} bytes) exceeds < {_COMPACT_CATALOG_MAX_BYTES} byte limit"
+            )
         _atomic_pair_write(target, content, compact_target, compact_bytes)
+        mech_target = safe_path(root, OSS_MECHANISMS)
+        if not mech_target.exists() and not mech_target.is_symlink():
+            _atomic_pair_write(mech_target, json_bytes({"schema_version": 1, "clusters": []}))
     else:
         _atomic_pair_write(target, content)
     return validate_oss(root, path)
@@ -822,11 +860,57 @@ def validate_oss(root, path=OSS_REGISTRY):
         if not (root_path / OSS_COMPACT_REGISTRY).is_file():
             raise ValueError(f"missing compact skill catalog: {OSS_COMPACT_REGISTRY}")
         expected_compact = build_oss_compact(expected)
+        expected_compact_bytes = json_bytes(expected_compact)
+        if len(expected_compact_bytes) >= _COMPACT_CATALOG_MAX_BYTES:
+            raise ValueError(
+                f"OSS compact skill catalog size ({len(expected_compact_bytes)} bytes) exceeds < {_COMPACT_CATALOG_MAX_BYTES} byte limit"
+            )
         actual_compact = read_json(root_path, OSS_COMPACT_REGISTRY)
-        if actual_compact != expected_compact or safe_path(root_path, OSS_COMPACT_REGISTRY).read_bytes() != json_bytes(expected_compact):
+        if actual_compact != expected_compact or safe_path(root_path, OSS_COMPACT_REGISTRY).read_bytes() != expected_compact_bytes:
             raise ValueError(
                 "OSS skills_catalog_compact.json differs from reproducible skill library build "
                 "(run 'python wb.py build-registry' or 'PYTHONPATH=src python -B -m workbench_core build-registry' "
                 "if you intentionally edited a skill)"
             )
+        if not (root_path / OSS_MECHANISMS).is_file():
+            raise ValueError(f"missing OSS mechanisms registry: {OSS_MECHANISMS}")
+        mech = read_json(root_path, OSS_MECHANISMS)
+        if (
+            not isinstance(mech, dict)
+            or type(mech.get("schema_version")) is not int
+            or mech["schema_version"] != 1
+            or not isinstance(mech.get("clusters"), list)
+        ):
+            raise ValueError(f"invalid OSS mechanisms registry: {OSS_MECHANISMS}")
+        if safe_path(root_path, OSS_MECHANISMS).read_bytes() != json_bytes(mech):
+            raise ValueError(f"{OSS_MECHANISMS} differs from canonical JSON format")
+        seen_ids = {row["id"] for row in expected["canonical"]}
+        seen_clusters = set()
+        for cluster in mech["clusters"]:
+            if not isinstance(cluster, dict):
+                raise ValueError(f"invalid cluster entry in {OSS_MECHANISMS}")
+            cid = cluster.get("cluster_id")
+            if not isinstance(cid, str) or not cid.strip() or cid in seen_clusters:
+                raise ValueError(f"invalid or duplicate cluster_id in {OSS_MECHANISMS}: {cid!r}")
+            seen_clusters.add(cid)
+            distinct = cluster.get("distinct_mechanism")
+            if distinct is not None:
+                if not isinstance(distinct, dict) or any(
+                    not isinstance(k, str)
+                    or not isinstance(v, list)
+                    or not all(isinstance(p, str) and p.strip() for p in v)
+                    for k, v in distinct.items()
+                ):
+                    raise ValueError(f"invalid distinct_mechanism mapping in cluster {cid!r}")
+            cluster_ids = (
+                set(cluster.get("canonical_owner", []))
+                | set(cluster.get("siblings_or_aliases", []))
+                | set((distinct or {}).keys())
+                | set(cluster.get("demote_or_conflict", []))
+            )
+            unknown = cluster_ids - seen_ids
+            if unknown:
+                raise ValueError(
+                    f"OSS mechanism cluster {cid} references unknown IDs: {sorted(unknown)}"
+                )
     return expected["counts"]

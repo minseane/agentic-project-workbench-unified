@@ -120,6 +120,7 @@ def _core_canonical_archive_hash(read_root, full_rel, *, pinned_source=None):
 def _link_paths(data):
     text = data.decode("utf-8-sig")
     fenced = None
+    list_indent = None
     visible = []
     for line in text.splitlines():
         marker = re.match(r"^[ ]{0,3}(\x60{3,}|~{3,})(.*)$", line)
@@ -129,7 +130,27 @@ def _link_paths(data):
             continue
         if marker:
             fenced = marker[1]
-        elif not line.startswith(("    ", "\t")):
+            continue
+        if not line.strip():
+            list_indent = None
+            visible.append(line)
+            continue
+        expanded = line.expandtabs(4)
+        indent = len(expanded) - len(expanded.lstrip(" "))
+        is_bullet = bool(re.match(r"^(?:[-*+]|\d+[.)])\s+", expanded.lstrip(" ")))
+        if list_indent is None:
+            if indent >= 4:
+                continue
+            if is_bullet:
+                list_indent = indent
+            visible.append(line)
+        else:
+            if indent >= list_indent + 4 and not is_bullet and indent >= list_indent + 6:
+                continue
+            if is_bullet:
+                list_indent = indent
+            elif indent <= list_indent:
+                list_indent = None
             visible.append(line)
     text = re.sub(r"<!--.*?-->", "", "\n".join(visible), flags=re.DOTALL)
     inline = INLINE_PATH.findall(text)

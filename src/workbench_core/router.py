@@ -293,29 +293,54 @@ def route(registry, query, *, host="codex", secondary=False, supporting=None, co
 
         lead = viable[0]
         runner_up = viable[1] if len(viable) > 1 else None
-        same_description = (
+        margin = max(0.18, lead["score"] * 0.08) if lead.get("score") is not None else 0.0
+        within_margin = bool(
             runner_up
-            and words(lead["item"].get("description")) == words(runner_up["item"].get("description"))
+            and (
+                lead.get("score") is None
+                or runner_up.get("score") is None
+                or lead["score"] - runner_up["score"] <= margin
+            )
         )
+        lead_desc = words(lead["item"].get("description"))
+        same_desc_ids = {
+            h["item"]["id"] for h in viable if words(h["item"].get("description")) == lead_desc
+        }
+        same_description = len(same_desc_ids) >= 2
         winner = lead
         rationale = "EXACT_NAME" if names else (
             f"TRIGGER:{lead['trigger']}" if lead["trigger"] else "BM25"
         )
-        if runner_up and (
-            names
-            or same_description
-            or lead["score"] - runner_up["score"] <= max(0.18, lead["score"] * 0.08)
-        ):
+        if runner_up and (names or same_description or within_margin):
             winner, tie_rationale, tied_ids = _resolve_mechanism_tie(
                 viable, positive_query(query), mechanisms, lead,
                 names=bool(names), same_description=bool(same_description),
             )
             if winner is None:
-                for hit in viable:
-                    reject(hit["item"]["id"], "AMBIGUOUS", hit["score"], hit["matched"])
-                result.update(status="NEEDS_REVIEW", tier=_tier(lead["item"]))
-                return result
-            rationale = tie_rationale
+                if names:
+                    ambiguous = [h["item"]["id"] for h in viable]
+                else:
+                    ambig_ids = set(same_desc_ids) if same_description else set()
+                    for h in viable:
+                        if (
+                            lead.get("score") is None
+                            or h.get("score") is None
+                            or lead["score"] - h["score"] <= margin
+                        ):
+                            ambig_ids.add(h["item"]["id"])
+                    ambiguous = [h["item"]["id"] for h in viable if h["item"]["id"] in ambig_ids]
+                if len(ambiguous) >= 2:
+                    for hit in viable:
+                        reject(hit["item"]["id"], "AMBIGUOUS", hit["score"], hit["matched"])
+                    result.update(
+                        status="NEEDS_REVIEW",
+                        tier=_tier(lead["item"]),
+                        ambiguous_candidates=ambiguous,
+                    )
+                    return result
+                winner = lead
+            else:
+                rationale = tie_rationale
             for hit in viable:
                 if hit is not winner:
                     reason = "MECHANISM_TIEBREAK" if hit["item"]["id"] in tied_ids else "LOWER_SCORE"

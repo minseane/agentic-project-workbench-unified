@@ -91,7 +91,7 @@
 | E2E & Accessibility | Playwright + `axe-core` | Run headlessly against deterministic local server in `tests/e2e/` |
 | Browser & Perf MCP | Chrome DevTools MCP (`LCP`, ARIA tree, cookie/401-403) | Optional live-DOM diagnostic; verify against `qa/ui_matrix.md` |
 | Desktop Packaging | Tauri / Electron build & bundle startup probes | Smoke-test installer/binary startup on target OS in `W1`/`W4` |
-| Bundled Skills | `design-review`, `devex-review`, `security-and-hardening`, `code-review`, `a11y-debugging`, `debug-optimize-lcp`, `docs-sync-audit` | Route via `route` -> `load` (add `cookie-debugging` for session triage) |
+| Bundled Skills | `design-review`, `devex-review`, `security-and-hardening`, `code-review`, `diagnosing-bugs`, `docs-sync-audit` | Route via `route` -> `load` (pair with Chrome DevTools MCP for live `LCP`/a11y/cookie triage) |
 
 ### Optional Web-AI Blind Audit & Opt-In `nlm` (Behind Dual Group `D` Data-Egress Lock)
 

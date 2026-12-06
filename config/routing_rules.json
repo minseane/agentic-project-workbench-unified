@@ -1,4 +1,49 @@
 {
+  "autoplan": {
+    "conflicts_with": [
+      "plan-canvas",
+      "plan-ceo-review",
+      "plan-eng-review",
+      "planning-and-task-breakdown",
+      "to-spec",
+      "writing-plans"
+    ]
+  },
+  "bm-checkpoint": {
+    "dependencies": [
+      "mcp:basic-memory"
+    ]
+  },
+  "bm-decide": {
+    "dependencies": [
+      "mcp:basic-memory"
+    ]
+  },
+  "bm-orient": {
+    "dependencies": [
+      "mcp:basic-memory"
+    ]
+  },
+  "bm-remember": {
+    "dependencies": [
+      "mcp:basic-memory"
+    ]
+  },
+  "bm-setup": {
+    "dependencies": [
+      "mcp:basic-memory"
+    ]
+  },
+  "bm-status": {
+    "dependencies": [
+      "mcp:basic-memory"
+    ]
+  },
+  "bm-writing": {
+    "dependencies": [
+      "mcp:basic-memory"
+    ]
+  },
   "code-review": {
     "conflicts_with": [
       "requesting-code-review"
@@ -7,30 +52,80 @@
   "deep-research": {
     "conflicts_with": [
       "research"
+    ],
+    "dependencies": [
+      "mcp:firecrawl"
+    ]
+  },
+  "diataxis-writer": {
+    "conflicts_with": [
+      "documentation-writer"
+    ]
+  },
+  "documentation-writer": {
+    "conflicts_with": [
+      "diataxis-writer"
     ]
   },
   "executing-plans": {
     "conflicts_with": [
+      "implement-spec",
       "plan-orchestrate",
-      "implement-spec"
+      "subagent-driven-development"
     ]
   },
   "implement-spec": {
     "conflicts_with": [
       "executing-plans",
-      "plan-orchestrate"
+      "plan-orchestrate",
+      "subagent-driven-development"
     ]
   },
   "plan-canvas": {
     "conflicts_with": [
-      "writing-plans",
-      "to-spec"
+      "autoplan",
+      "plan-ceo-review",
+      "plan-eng-review",
+      "planning-and-task-breakdown",
+      "to-spec",
+      "writing-plans"
+    ]
+  },
+  "plan-ceo-review": {
+    "conflicts_with": [
+      "autoplan",
+      "plan-canvas",
+      "plan-eng-review",
+      "planning-and-task-breakdown",
+      "to-spec",
+      "writing-plans"
+    ]
+  },
+  "plan-eng-review": {
+    "conflicts_with": [
+      "autoplan",
+      "plan-canvas",
+      "plan-ceo-review",
+      "planning-and-task-breakdown",
+      "to-spec",
+      "writing-plans"
     ]
   },
   "plan-orchestrate": {
     "conflicts_with": [
       "executing-plans",
-      "implement-spec"
+      "implement-spec",
+      "subagent-driven-development"
+    ]
+  },
+  "planning-and-task-breakdown": {
+    "conflicts_with": [
+      "autoplan",
+      "plan-canvas",
+      "plan-ceo-review",
+      "plan-eng-review",
+      "to-spec",
+      "writing-plans"
     ]
   },
   "requesting-code-review": {
@@ -43,20 +138,51 @@
       "deep-research"
     ]
   },
+  "security-and-hardening": {
+    "conflicts_with": [
+      "security-audit",
+      "security-review"
+    ]
+  },
   "security-audit": {
     "conflicts_with": [
+      "security-and-hardening",
       "security-review"
     ]
   },
   "security-review": {
     "conflicts_with": [
+      "security-and-hardening",
       "security-audit"
+    ]
+  },
+  "subagent-driven-development": {
+    "conflicts_with": [
+      "executing-plans",
+      "implement-spec",
+      "plan-orchestrate"
     ]
   },
   "to-spec": {
     "conflicts_with": [
-      "writing-plans",
-      "plan-canvas"
+      "autoplan",
+      "plan-canvas",
+      "plan-ceo-review",
+      "plan-eng-review",
+      "planning-and-task-breakdown",
+      "writing-plans"
+    ]
+  },
+  "using-superpowers": {
+    "conflicts_with": [
+      "workbench-router"
+    ],
+    "negative_triggers": [
+      "apwu-new",
+      "bare /new",
+      "step 0 triage",
+      "ambiguous stop",
+      "workbench-router"
     ]
   },
   "verification-before-completion": {
@@ -68,9 +194,18 @@
       "verify artifact hashes"
     ]
   },
+  "workbench-router": {
+    "conflicts_with": [
+      "using-superpowers"
+    ]
+  },
   "writing-plans": {
     "conflicts_with": [
+      "autoplan",
       "plan-canvas",
+      "plan-ceo-review",
+      "plan-eng-review",
+      "planning-and-task-breakdown",
       "to-spec"
     ]
   }

@@ -15,7 +15,16 @@ import zipfile
 
 from .layout import detect_layout
 from .ledger import _lock
-from .paths import HEX, _safe_link_count, is_junction, json_bytes, read_json, relative, safe_path
+from .paths import (
+    HEX,
+    _safe_link_count,
+    atomic_replace_with_retry,
+    is_junction,
+    json_bytes,
+    read_json,
+    relative,
+    safe_path,
+)
 
 _MAX_ARCHIVE_BYTES = 50 * 1024 * 1024
 _MAX_EXTRACTED_BYTES = 100 * 1024 * 1024
@@ -155,7 +164,7 @@ def _recover_orphaned_backup(backup_dir, target_dir):
             or not stat.S_ISDIR(binfo.st_mode)):
         raise ValueError(f"unsafe sync backup entry rejected: {backup_dir.name}")
     if not target_dir.exists() and not target_dir.is_symlink():
-        os.replace(backup_dir, target_dir)
+        atomic_replace_with_retry(backup_dir, target_dir, replace_fn=os.replace)
 
 
 def _default_urlopen(url, timeout=30):
@@ -227,25 +236,48 @@ def _precheck_zip_central_directory(zip_bytes, raw_entry_cap):
         cursor = pos - 1
     if eocd_pos < 0 or eocd_pos + 22 > total_len:
         raise ValueError("invalid zip archive: missing end of central directory")
-    _disk, _cd_disk, _disk_entries, total_entries, cd_size, _cd_offset, comment_len = struct.unpack_from(
+    _disk, _cd_disk, _disk_entries, total_entries, cd_size, cd_offset, comment_len = struct.unpack_from(
         "<HHHHIIH", zip_bytes, eocd_pos + 4
     )
     if total_entries != 0xFFFF and total_entries > raw_entry_cap:
         raise ValueError(f"archive total entry count ({total_entries}) exceeds {raw_entry_cap} cap")
     if cd_size != 0xFFFFFFFF and cd_size > total_len:
         raise ValueError("invalid zip archive: central directory exceeds payload size")
+    eff_cd_size = cd_size
+    eff_cd_offset = cd_offset
+    expected_cd_end = eocd_pos
     # Also inspect ZIP64 EOCD locator (signature PK\x06\x07 20 bytes immediately preceding EOCD)
     loc_pos = eocd_pos - 20
     if loc_pos >= 0 and zip_bytes[loc_pos:loc_pos + 4] == b"PK\x06\x07":
         _z64_disk, z64_offset, _total_disks = struct.unpack_from("<IQI", zip_bytes, loc_pos + 4)
         if z64_offset + 56 <= loc_pos and zip_bytes[z64_offset:z64_offset + 4] == b"PK\x06\x06":
-            _rec_sz, _vm, _vn, _d, _cdd, _de64, total_entries_64, cd_size_64, _cdo64 = struct.unpack_from(
+            _rec_sz, _vm, _vn, _d, _cdd, _de64, total_entries_64, cd_size_64, cd_offset_64 = struct.unpack_from(
                 "<QHHIIQQQQ", zip_bytes, z64_offset + 4
             )
             if total_entries_64 > raw_entry_cap:
                 raise ValueError(f"archive total entry count ({total_entries_64}) exceeds {raw_entry_cap} cap")
             if cd_size_64 > total_len:
                 raise ValueError("invalid zip archive: zip64 central directory exceeds payload size")
+            eff_cd_size = cd_size_64
+            eff_cd_offset = cd_offset_64
+            expected_cd_end = z64_offset
+    max_cd_bytes = min(total_len, 8 * 1024 * 1024)
+    if eff_cd_size > max_cd_bytes or eff_cd_offset + eff_cd_size != expected_cd_end:
+        raise ValueError("invalid zip archive: central directory bounds mismatch EOCD")
+    # Walk actual PK\x01\x02 central directory records before instantiating ZipFile().
+    cd_pos = eff_cd_offset
+    cd_end = eff_cd_offset + eff_cd_size
+    actual_entries = 0
+    while cd_pos < cd_end:
+        if cd_pos + 46 > cd_end or zip_bytes[cd_pos:cd_pos + 4] != b"PK\x01\x02":
+            raise ValueError("invalid zip archive: malformed central directory record")
+        actual_entries += 1
+        if actual_entries > raw_entry_cap:
+            raise ValueError(f"archive actual entry count exceeds {raw_entry_cap} cap")
+        fname_len, extra_len, cmt_len = struct.unpack_from("<HHH", zip_bytes, cd_pos + 28)
+        cd_pos += 46 + fname_len + extra_len + cmt_len
+    if cd_pos != cd_end:
+        raise ValueError("invalid zip archive: truncated central directory record")
 
 
 @contextmanager
@@ -445,6 +477,13 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(data)
 
+            from .catalog import verify_upstream_license
+            actual_spdx, _ = verify_upstream_license(staging_dir)
+            if actual_spdx != entry["license"]:
+                raise ValueError(
+                    f"curated source {source_id} license mismatch: archive has {actual_spdx}, expected {entry['license']}"
+                )
+
             manifest = {
                 "schema_version": 1,
                 "source_id": source_id,
@@ -462,22 +501,23 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
             if target_dir.exists():
                 if backup_dir.exists():
                     shutil.rmtree(backup_dir)
-                os.replace(target_dir, backup_dir)
+                atomic_replace_with_retry(target_dir, backup_dir, replace_fn=os.replace)
                 moved_backup = True
-            os.replace(staging_dir, target_dir)
+            atomic_replace_with_retry(staging_dir, target_dir, replace_fn=os.replace)
             if moved_backup and backup_dir.exists():
                 shutil.rmtree(backup_dir, ignore_errors=True)
         except Exception as exc:
             if moved_backup and backup_dir.exists() and not target_dir.exists():
                 try:
-                    os.replace(backup_dir, target_dir)
+                    atomic_replace_with_retry(backup_dir, target_dir, replace_fn=os.replace)
                 except OSError as rb_exc:
                     raise RuntimeError(
                         f"sync failed and rollback left prior catalog in {backup_dir}: {rb_exc}"
                     ) from exc
+            raise
+        finally:
             if staging_dir.exists():
                 shutil.rmtree(staging_dir, ignore_errors=True)
-            raise
 
     return {
         "status": "SYNCED",

@@ -142,6 +142,7 @@ def check_cli_and_preset_doc_sync(oss_root: Path):
     expected_commands = {
         "verify-core", "doctor", "route", "load", "project",
         "pack-context", "ingest-return", "skills-sync", "sync-capabilities",
+        "evolution-status", "evolution-toggle", "evolution-diff", "evolution-record",
     }
     for cmd in sorted(expected_commands - set(subparsers_action.choices)):
         missing.append(f"CLI command {cmd!r} missing from cli.parser()")
@@ -764,8 +765,8 @@ class Cycle02AntiShallowTests(unittest.TestCase):
                 r_path.write_text(orig_txt, encoding="utf-8")
 
             # 4. Code-to-doc sync helper uses word-boundary matching ("download" does NOT satisfy "load")
-            (oss / "docs/user-guide.md").write_text("verify-core doctor route download project skills-sync sync-capabilities pack-context ingest-return research software-tool domain-workflow desktop-web-app automation", encoding="utf-8")
-            (oss / "docs/user-guide.vi.md").write_text("verify-core doctor route download project skills-sync sync-capabilities pack-context ingest-return research software-tool domain-workflow desktop-web-app automation", encoding="utf-8")
+            (oss / "docs/user-guide.md").write_text("verify-core doctor route download project skills-sync sync-capabilities pack-context ingest-return evolution-status evolution-toggle evolution-diff evolution-record research software-tool domain-workflow desktop-web-app automation", encoding="utf-8")
+            (oss / "docs/user-guide.vi.md").write_text("verify-core doctor route download project skills-sync sync-capabilities pack-context ingest-return evolution-status evolution-toggle evolution-diff evolution-record research software-tool domain-workflow desktop-web-app automation", encoding="utf-8")
             missing = check_cli_and_preset_doc_sync(oss)
             self.assertTrue(any("'load'" in m for m in missing), missing)
 

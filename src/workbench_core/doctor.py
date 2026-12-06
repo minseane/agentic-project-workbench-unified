@@ -14,10 +14,11 @@ import urllib.parse
 import urllib.request
 
 from . import catalog
+from .evolution import _load_protected_branches, evolution_status
 from .host import inventory, resolve_host
 from .layout import detect_layout
 from .linter import lint
-from .paths import is_junction, resolve_library_root, strict_json_loads
+from .paths import is_junction, read_json, resolve_library_root, strict_json_loads
 from .runtimes import load_runtime_profiles, resolve_qa_runtime
 
 _UNITTEST_SUMMARY_RE = re.compile(r"Ran\s+(\d+)\s+tests?\s+in\s+([0-9.]+s)")
@@ -223,11 +224,31 @@ def check_upstream_update(root_path, *, fetch_fn=None, timeout=5):
     current_parsed = _parse_semver(current_version)
     latest_clean = latest_parsed[4] if latest_parsed else None
     raw_html = payload.get("html_url") if isinstance(payload, dict) else None
-    safe_html = (
-        raw_html.strip()
-        if isinstance(raw_html, str) and raw_html.strip().startswith(f"https://github.com/{repo_slug}/")
-        else f"https://github.com/{repo_slug}/releases"
-    )
+    safe_html = f"https://github.com/{repo_slug}/releases"
+    if isinstance(raw_html, str) and raw_html.strip():
+        cand_url = raw_html.strip()
+        try:
+            parsed_u = urllib.parse.urlsplit(cand_url)
+        except ValueError:
+            parsed_u = None
+        if parsed_u is not None:
+            raw_segs = [s for s in parsed_u.path.split("/") if s]
+            decoded_segs = [urllib.parse.unquote(s) for s in raw_segs]
+            expected_parts = [p.casefold() for p in repo_slug.split("/")]
+            if (
+                parsed_u.scheme == "https"
+                and parsed_u.netloc.casefold() == "github.com"
+                and not parsed_u.query
+                and not parsed_u.fragment
+                and "\\" not in cand_url
+                and not any(seg in {".", ".."} or "/" in seg or "\\" in seg for seg in decoded_segs)
+                and len(decoded_segs) >= 3
+                and [s.casefold() for s in decoded_segs[:2]] == expected_parts
+                and decoded_segs[2].casefold() == "releases"
+            ):
+                safe_html = cand_url
+            elif latest_parsed is not None and isinstance(tag_name, str) and tag_name.strip() and "/" not in tag_name and ".." not in tag_name:
+                safe_html = f"https://github.com/{repo_slug}/releases/tag/{urllib.parse.quote(tag_name.strip(), safe='')}"
     if latest_parsed is None or current_parsed is None:
         return {
             "status": "OFFLINE_OR_UNREACHABLE",
@@ -254,7 +275,153 @@ def check_upstream_update(root_path, *, fetch_fn=None, timeout=5):
     }
 
 
-def run_doctor(root, *, which_fn=None, os_name=None, portable=None, check_update=False, update_fetch_fn=None):
+def _has_link_in_chain(base_dir, *parts):
+    cur = base_dir
+    for part in parts:
+        cur = cur / part
+        if cur.is_symlink() or is_junction(cur):
+            return True
+    return False
+
+
+def _inspect_workspaces_hygiene(root_path, layout):
+    """Read-only hygiene scan for dangling work/staging dirs, expired leases, worktrees, and cold cache."""
+    now = time.time()
+    dangling_staging = []
+    expired_leases = []
+    cold_cache_branches = []
+    secondary_worktrees = []
+    unreadable_work_files = []
+
+    projects_dir_name = getattr(layout, "projects_dir", None)
+    if not isinstance(projects_dir_name, str) or not projects_dir_name:
+        projects_dir_name = "workspaces" if getattr(layout, "mode", None) == "oss" else "10_PROJECTS"
+    projects_root = root_path / projects_dir_name
+    protected = _load_protected_branches(root_path, layout) if (root_path / getattr(layout, "config_dir", "")).is_dir() else set()
+
+    if projects_root.is_dir() and not projects_root.is_symlink() and not is_junction(projects_root):
+        for child in sorted(projects_root.iterdir()):
+            name = child.name
+            if name in {"qa", ".git", "__pycache__"} or name.startswith((".", "_")):
+                continue
+            if name.casefold() in protected:
+                continue
+            if child.is_symlink() or is_junction(child) or not child.is_dir():
+                continue
+            active_task_ids = set()
+            work_unreadable = False
+            work_rel = f"{projects_dir_name}/{name}/tasks/WORK.json"
+            work_file = root_path / work_rel
+            if _has_link_in_chain(child, "tasks", "WORK.json"):
+                work_unreadable = True
+                unreadable_work_files.append(name)
+            elif work_file.is_file():
+                try:
+                    wdata = read_json(root_path, work_rel)
+                except (OSError, ValueError, json.JSONDecodeError):
+                    wdata = None
+                    work_unreadable = True
+                    unreadable_work_files.append(name)
+                if wdata is not None and not isinstance(wdata, dict):
+                    work_unreadable = True
+                    unreadable_work_files.append(name)
+                elif isinstance(wdata, dict):
+                    for wrow in wdata.get("work") or []:
+                        if not isinstance(wrow, dict):
+                            continue
+                        wid = wrow.get("package_id") or wrow.get("task_id")
+                        if wid and wrow.get("state") in {"CLAIMED", "IN_PROGRESS", "REVIEW", "ACCEPTED"}:
+                            active_task_ids.add(str(wid))
+                    for lrow in wdata.get("claims") or []:
+                        if not isinstance(lrow, dict):
+                            continue
+                        exp = lrow.get("expires_at")
+                        if isinstance(exp, (int, float)) and exp <= now:
+                            expired_leases.append({
+                                "project_id": name,
+                                "lease_id": lrow.get("lease_id"),
+                                "owner": lrow.get("owner"),
+                                "paths": list(lrow.get("paths") or []),
+                                "expired_seconds_ago": max(0, int(now - exp)),
+                            })
+
+            staging_root = child / "work/staging"
+            if (
+                not work_unreadable
+                and not _has_link_in_chain(child, "work", "staging")
+                and staging_root.is_dir()
+            ):
+                for sdir in sorted(staging_root.iterdir()):
+                    if sdir.is_symlink() or is_junction(sdir) or not sdir.is_dir():
+                        continue
+                    has_contents = any(sdir.iterdir())
+                    if has_contents and sdir.name not in active_task_ids:
+                        dangling_staging.append({
+                            "project_id": name,
+                            "task_id": sdir.name,
+                            "path": f"{projects_dir_name}/{name}/work/staging/{sdir.name}",
+                        })
+
+            state_file = child / "_project/state.md"
+            if not _has_link_in_chain(child, "_project", "state.md") and state_file.is_file():
+                try:
+                    idle_minutes = (now - state_file.stat().st_mtime) / 60.0
+                except OSError:
+                    idle_minutes = 0.0
+                if 45.0 <= idle_minutes <= 1440.0:
+                    cold_cache_branches.append({
+                        "project_id": name,
+                        "idle_minutes": round(idle_minutes, 1),
+                        "hint": "KV-cache cold boundary (>45m idle); re-anchor _project/state.md before editing.",
+                    })
+
+    if (root_path / ".git").exists():
+        try:
+            proc = subprocess.run(
+                ["git", "worktree", "list", "--porcelain"],
+                cwd=root_path,
+                shell=False,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=5,
+                check=False,
+            )
+            if proc.returncode == 0:
+                wt_paths = [
+                    line[len("worktree "):].strip()
+                    for line in proc.stdout.splitlines()
+                    if line.startswith("worktree ")
+                ]
+                main_norm = os.path.normcase(os.path.realpath(str(root_path)))
+                for wt in wt_paths:
+                    if os.path.normcase(os.path.realpath(wt)) != main_norm:
+                        secondary_worktrees.append(wt)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    return {
+        "dangling_staging_dirs": dangling_staging,
+        "expired_leases": expired_leases,
+        "secondary_worktrees": secondary_worktrees,
+        "cold_cache_branches": cold_cache_branches,
+        "unreadable_work_files": unreadable_work_files,
+        "issues_found": len(dangling_staging) + len(expired_leases) + len(secondary_worktrees) + len(unreadable_work_files),
+    }
+
+
+def run_doctor(
+    root,
+    *,
+    which_fn=None,
+    os_name=None,
+    portable=None,
+    check_update=False,
+    update_fetch_fn=None,
+    check_workspaces=False,
+):
     """Report OS, catalog mode, local overrides, ADE CLIs, lint status, and QA fallback chain."""
     if portable is None:
         portable = os.environ.get("WORKBENCH_PORTABLE_CI") == "1"
@@ -278,10 +445,22 @@ def run_doctor(root, *, which_fn=None, os_name=None, portable=None, check_update
         catalog_mode = "FULL_LOCAL_CATALOG" if has_full_catalog else "PORTABLE_NO_CATALOG"
 
     cfg_dir = root_path / layout.config_dir
+    local_branch_rel = getattr(layout, "local_branch_registry_path", None)
+    if not isinstance(local_branch_rel, str) or not local_branch_rel:
+        local_branch_rel = f"{layout.config_dir}/project_registry.local.json"
     local_overrides = {
         name: (cfg_dir / f"{name}.local.json").is_file()
-        for name in ("runtime_profiles", "cli_registry", "mcp_registry", "plugin_registry")
+        for name in (
+            "runtime_profiles",
+            "cli_registry",
+            "mcp_registry",
+            "plugin_registry",
+            "user_preferences",
+            "private_leak_rules",
+            "evolution_state",
+        )
     }
+    local_overrides["project_registry"] = (root_path / local_branch_rel).is_file()
 
     lint_report = lint(root_path, portable=portable)
     include_local = not portable
@@ -305,6 +484,7 @@ def run_doctor(root, *, which_fn=None, os_name=None, portable=None, check_update
         active_host=detected_host,
         active_host_source=detected_host_source,
     )
+    evo_report = evolution_status(root_path, layout=layout, portable=portable)
     path_warnings = []
     if target_os == "nt" and len(str(root_path)) > 120:
         path_warnings.append(
@@ -323,6 +503,7 @@ def run_doctor(root, *, which_fn=None, os_name=None, portable=None, check_update
         "git_repo": (root_path / ".git").exists(),
         "path_warnings": path_warnings,
         "local_overrides": local_overrides,
+        "evolution_radar": evo_report,
         "lint": {
             "status": lint_report["status"],
             "elapsed_ms": lint_report["elapsed_ms"],
@@ -332,6 +513,8 @@ def run_doctor(root, *, which_fn=None, os_name=None, portable=None, check_update
         "ade_clis": ade_clis,
         "qa_fallback": qa_fallback,
     }
+    if check_workspaces:
+        report["workspace_hygiene"] = _inspect_workspaces_hygiene(root_path, layout)
     if check_update:
         report["update_check"] = check_upstream_update(root_path, fetch_fn=update_fetch_fn)
     return report

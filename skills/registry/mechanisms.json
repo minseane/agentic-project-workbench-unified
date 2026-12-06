@@ -1,0 +1,305 @@
+{
+  "clusters": [
+    {
+      "canonical_owner": [
+        "planning-and-task-breakdown",
+        "writing-plans"
+      ],
+      "cluster_id": "planning",
+      "demote_or_conflict": [],
+      "distinct_mechanism": {
+        "executing-plans": [
+          "execute plan",
+          "inline execution",
+          "implementer"
+        ],
+        "planning-and-task-breakdown": [
+          "ordered tasks",
+          "break work",
+          "estimate scope",
+          "parallel work"
+        ],
+        "to-tickets": [
+          "break down into tickets",
+          "issue tickets"
+        ],
+        "writing-plans": [
+          "before touching code",
+          "multi-step task",
+          "implementation plan"
+        ]
+      },
+      "siblings_or_aliases": [
+        "executing-plans",
+        "plan-orchestrate",
+        "autoplan",
+        "plan-canvas",
+        "to-spec",
+        "to-tickets"
+      ]
+    },
+    {
+      "canonical_owner": [
+        "code-review",
+        "requesting-code-review"
+      ],
+      "cluster_id": "code-review",
+      "demote_or_conflict": [],
+      "distinct_mechanism": {
+        "code-review": [
+          "standards and spec",
+          "review since",
+          "review a branch",
+          "review a pr"
+        ],
+        "receiving-code-review": [
+          "receiving code review feedback",
+          "review feedback",
+          "before implementing suggestions"
+        ],
+        "requesting-code-review": [
+          "before merging",
+          "completing tasks",
+          "request review"
+        ]
+      },
+      "siblings_or_aliases": [
+        "receiving-code-review",
+        "design-review",
+        "devex-review"
+      ]
+    },
+    {
+      "canonical_owner": [
+        "test-driven-development"
+      ],
+      "cluster_id": "tdd-testing",
+      "demote_or_conflict": [],
+      "distinct_mechanism": {
+        "ai-regression-testing": [
+          "ai blind spots",
+          "sandbox-mode api testing"
+        ],
+        "module-regression": [
+          "downstream consumers",
+          "regression ledger"
+        ],
+        "python-testing": [
+          "python unittest",
+          "python test"
+        ],
+        "test-driven-development": [
+          "before writing implementation code",
+          "bugfix"
+        ]
+      },
+      "siblings_or_aliases": [
+        "python-testing",
+        "ai-regression-testing",
+        "module-regression"
+      ]
+    },
+    {
+      "canonical_owner": [
+        "systematic-debugging"
+      ],
+      "cluster_id": "debugging",
+      "demote_or_conflict": [],
+      "distinct_mechanism": {
+        "diagnosing-bugs": [
+          "performance regressions",
+          "hard bugs",
+          "diagnose this"
+        ],
+        "problem-solver": [
+          "post-mortem",
+          "5 whys",
+          "without a known cause"
+        ],
+        "systematic-debugging": [
+          "before proposing fixes",
+          "test failure",
+          "unexpected behavior",
+          "root cause"
+        ]
+      },
+      "siblings_or_aliases": [
+        "diagnosing-bugs",
+        "problem-solver"
+      ]
+    },
+    {
+      "canonical_owner": [
+        "research-ops",
+        "research"
+      ],
+      "cluster_id": "research",
+      "demote_or_conflict": [],
+      "distinct_mechanism": {
+        "deep-reader": [
+          "long books",
+          "50+ pages",
+          "textbook",
+          "dissertation"
+        ],
+        "research": [
+          "high-trust primary sources",
+          "capture the findings as a markdown file"
+        ],
+        "research-ops": [
+          "current public evidence",
+          "fresh facts",
+          "comparisons",
+          "enrichment"
+        ]
+      },
+      "siblings_or_aliases": [
+        "deep-research",
+        "search-first",
+        "deep-reader"
+      ]
+    },
+    {
+      "canonical_owner": [
+        "context-optimization",
+        "bm-orient"
+      ],
+      "cluster_id": "memory-context",
+      "demote_or_conflict": [],
+      "distinct_mechanism": {
+        "bm-checkpoint": [
+          "immutable codex handoff",
+          "resume command"
+        ],
+        "bm-orient": [
+          "resume from",
+          "basic memory checkpoint",
+          "orient codex"
+        ],
+        "context-compression": [
+          "durable handoff summaries",
+          "structured summarization",
+          "token-per-task"
+        ],
+        "context-optimization": [
+          "kv-cache",
+          "context budgeting",
+          "observation masking",
+          "retrieval scoping"
+        ]
+      },
+      "siblings_or_aliases": [
+        "context-compression",
+        "context-fundamentals",
+        "context-degradation",
+        "filesystem-context",
+        "bm-checkpoint",
+        "compaction-control-profiling"
+      ]
+    },
+    {
+      "canonical_owner": [
+        "harness-engineering"
+      ],
+      "cluster_id": "skill-meta-harness",
+      "demote_or_conflict": [],
+      "distinct_mechanism": {
+        "agent-architecture-audit": [
+          "12-layer",
+          "wrapper regression",
+          "hidden repair loops"
+        ],
+        "harness-engineering": [
+          "4-surface",
+          "harness boundary",
+          "mechanism registry"
+        ],
+        "poka-yoke": [
+          "mistake-proof",
+          "make invalid states unrepresentable",
+          "pit of success"
+        ],
+        "writing-skills": [
+          "creating new skills",
+          "verifying skills work"
+        ]
+      },
+      "siblings_or_aliases": [
+        "agent-harness-construction",
+        "eval-harness",
+        "agent-architecture-audit",
+        "poka-yoke",
+        "writing-skills",
+        "skill-creator"
+      ]
+    },
+    {
+      "canonical_owner": [
+        "grilling",
+        "brainstorming"
+      ],
+      "cluster_id": "brainstorm-grill",
+      "demote_or_conflict": [],
+      "distinct_mechanism": {
+        "brainstorming": [
+          "before any creative work",
+          "building components"
+        ],
+        "critical-thinking": [
+          "audit the reasoning",
+          "unstated assumptions",
+          "logical gaps"
+        ],
+        "grilling": [
+          "stress-test",
+          "relentlessly about a plan",
+          "grill"
+        ],
+        "steelman-then-break": [
+          "steelman",
+          "red-team",
+          "two separated passes"
+        ]
+      },
+      "siblings_or_aliases": [
+        "grill-with-docs",
+        "critical-thinking",
+        "steelman-then-break"
+      ]
+    },
+    {
+      "canonical_owner": [
+        "documentation-and-adrs",
+        "docs-sync-audit"
+      ],
+      "cluster_id": "docs-adr",
+      "demote_or_conflict": [],
+      "distinct_mechanism": {
+        "diataxis-writer": [
+          "tutorials",
+          "how-to guides",
+          "reference",
+          "explanation"
+        ],
+        "docs-sync-audit": [
+          "read-only documentation drift audit",
+          "stale",
+          "readme files"
+        ],
+        "documentation-and-adrs": [
+          "architecture decision",
+          "adr",
+          "drifted from the code"
+        ]
+      },
+      "siblings_or_aliases": [
+        "adr-capture",
+        "docs-governance",
+        "living-docs-governance",
+        "diataxis-writer",
+        "documentation-writer"
+      ]
+    }
+  ],
+  "schema_version": 1
+}

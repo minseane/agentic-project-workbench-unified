@@ -86,7 +86,7 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
 |---|---|---|
 | Python Packaging & QA | `uv`, `build`, `pytest` | Build wheel/sdist in isolated env; run 1 negative subprocess test |
 | Native / Systems SDKs | `Cargo` (Rust), `Go` SDK, `.NET` SDK | Compile & run 1 minimal binary `--help` / exit-code check |
-| Data & Isolation | `sqlite3`, `Docker` | Run 1 deterministic migration/query or ephemeral container check |
+| Data & Isolation | `sqlite3`, `Docker`, optional `graphify` (`>= 50`-file repos) | Run 1 deterministic query/container check; for `graphify` enforce `GRAPHIFY_BACKEND=none` + `--code-only`, `GRAPHIFY_QUERY_LOG_DISABLE=1`, output inside `<branch>/work/graphify-out/`, and forbid `graphify install` / hooks |
 | CAD / 3D Fixtures | `Blender` CLI, `FreeCAD` CLI | Headless convert/validate 1 sample `.stl`/`.step`/`.blend` fixture |
 
 - **Optional Web-AI `W4` Blind Audit Pack (`pack-context` / `ingest-return`):**
@@ -114,4 +114,4 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
   3. **Minimal Surgical Fix:** Implement in `src/` / `work/staging/<task_id>/` without redoing valid product-runtime self-fixes.
   4. **Regression & QA Funnel:** Re-run Tier 0 (`lint` + `pytest`/`unittest`) + Tier 1 + surgical Tier 2 blind audit; promote versioned deliverables via `TaskStore.integrate()`.
   5. **Register & State Sync:** Update `_project/registers/` (`lessons.md`, `changes.md`, `evidence.md`), `CHANGELOG.md`, and `_project/state.md`.
-  6. **Release / Handoff:** Close with `DONE / UNTESTED / NEEDS INPUT`, exact commands, exit codes, observed test counts, and `grill-me` when open decisions remain.
+  6. **Release / Handoff:** Close with `DONE / UNTESTED / NEEDS INPUT`, exact commands, exit codes, observed test counts, and `grilling` when open decisions remain.

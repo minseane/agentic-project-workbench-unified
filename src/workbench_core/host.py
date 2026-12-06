@@ -196,6 +196,13 @@ _ENV_HOST_MARKERS = (
 )
 
 
+_FALSY_ENV_FLAGS = frozenset({"", "0", "false", "off", "no"})
+
+
+def _is_truthy_env_flag(value):
+    return str(value or "").strip().casefold() not in _FALSY_ENV_FLAGS
+
+
 def resolve_host(explicit_host=None, *, env=None):
     """Resolve active ADE host transparently without silent unspecified defaults."""
     if explicit_host is not None:
@@ -213,7 +220,15 @@ def resolve_host(explicit_host=None, *, env=None):
         if any(str(environ.get(key, "")).strip() for key in keys):
             return host_id, "DETECTED_ENV"
     term_program = str(environ.get("TERM_PROGRAM", "")).strip().casefold()
-    if str(environ.get("VSCODE_PID", "")).strip() or term_program == "vscode":
+    if (
+        str(environ.get("VSCODE_PID", "")).strip()
+        or str(environ.get("WINDSURF_PID", "")).strip()
+        or str(environ.get("ROO_CODE_IPC_SOCKET", "")).strip()
+        or _is_truthy_env_flag(environ.get("VSCODE_ROO_CODE"))
+        or _is_truthy_env_flag(environ.get("CLINE_ACTIVE"))
+        or str(environ.get("CLINE_TASK_ID", "")).strip()
+        or term_program in {"vscode", "windsurf"}
+    ):
         return "vscode", "DETECTED_ENV"
     return "codex", "LEGACY_FALLBACK_UNSPECIFIED"
 
