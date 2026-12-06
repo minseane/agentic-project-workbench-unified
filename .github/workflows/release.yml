@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Verify Tag Version & Tier 0 Gate
+        shell: bash
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os, pathlib, tomllib
+          tag = os.environ["TAG_NAME"]
+          expected = tag.lstrip("v")
+          data = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8-sig"))
+          actual = data["project"]["version"]
+          if actual != expected:
+              raise SystemExit(f"Tag {tag} does not match pyproject.toml version {actual!r}")
+          print(f"Verified tag {tag} == pyproject.toml {actual}")
+          PY
+          python -B wb.py --json verify-core --portable
+
+      - name: Build Deterministic ZIP, SHA-256 & Release Notes
+        shell: bash
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ZIP_NAME="agentic-project-workbench-unified-${TAG_NAME}.zip"
+          git archive --format=zip --prefix="agentic-project-workbench-unified-${TAG_NAME}/" -o "${ZIP_NAME}" "${TAG_NAME}"
+          sha256sum "${ZIP_NAME}" > "${ZIP_NAME}.sha256"
+          SHA_VAL="$(awk '{print $1}' "${ZIP_NAME}.sha256")"
+          echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
+          echo "SHA_VAL=${SHA_VAL}" >> "$GITHUB_ENV"
+          python - <<'PY'
+          import os, pathlib, re
+          tag = os.environ["TAG_NAME"]
+          ver = tag.lstrip("v")
+          zip_name = f"agentic-project-workbench-unified-{tag}.zip"
+          sha_val = pathlib.Path(f"{zip_name}.sha256").read_text(encoding="utf-8").split()[0]
+          changelog = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8-sig")
+          pat = re.compile(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", re.MULTILINE | re.DOTALL)
+          m = pat.search(changelog)
+          if not m or not m.group(1).strip():
+              raise SystemExit(f"Missing CHANGELOG.md section for [{ver}]")
+          body = m.group(1).strip()
+          notes = (
+              f"## What's New in APWU `{tag}`\n\n"
+              f"{body}\n\n"
+              f"### Checksums & Quick Verification\n"
+              f"- **Archive:** `{zip_name}`\n"
+              f"- **SHA-256:** `{sha_val}` *(verify against `{zip_name}.sha256`)*\n\n"
+              f"```bash\n"
+              f"python -B wb.py --json doctor\n"
+              f"python -B wb.py --json verify-core --portable\n"
+              f"```\n\n"
+              f"See [UPGRADE.md](UPGRADE.md) and [CHANGELOG.md](CHANGELOG.md) for safe upgrade instructions.\n"
+          )
+          pathlib.Path("release_notes.md").write_text(notes, encoding="utf-8")
+          PY
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh release create "${TAG_NAME}" \
+            "${ZIP_NAME}" \
+            "${ZIP_NAME}.sha256" \
+            --title "${TAG_NAME} — Agentic Project Workbench Unified (APWU)" \
+            --notes-file release_notes.md \
+            --latest
