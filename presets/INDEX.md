@@ -49,13 +49,13 @@ Before updating a branch to a newer upstream PDP version:
 | `software-tool` | `DEEP` | `software-tool` | [software-tool.md](software-tool.md) | CLIs, libraries, deterministic utilities & developer tooling |
 | `desktop-web-app` | `DEEP` | `desktop-web-app` | [desktop-web-app.md](desktop-web-app.md) | Interactive web apps, PWAs, Tauri/Electron apps, Playwright/`axe-core`/`LCP` |
 | `automation` | `DEEP` | `automation` | [automation.md](automation.md) | Scheduled jobs, ETL pipelines, SQLite idempotency locks & zero-write `--dry-run` |
-| `build-project` | `THIN_INDEX` | `software-tool` *(default; or `desktop-web-app`)* | — *(alias route to base template + `NEW_ONBOARDING.md`)* | General greenfield product build; defaults to `software-tool` unless `desktop-web-app` is chosen at Stage 1 |
+| `build-project` | `THIN_INDEX` | `software-tool` *(default; or `desktop-web-app`)* | — *(alias route to base template + `docs/new-onboarding.md`)* | General greenfield product build; defaults to `software-tool` unless `desktop-web-app` is chosen at Stage 1 |
 
 ---
 
 ## 4. Preset Tooling Ecosystem Matrix (ADE + Non-ADE Domain Tools + Optional Bridges)
 
-Probe local CLIs read-only with `--include-utilities` (`sync-capabilities --dry-run --include-utilities`). Verify every Non-ADE tool across `DOCUMENTED_FIT -> INSTALLED_LOCALLY -> SMOKE_TESTED_ON_SAMPLE`. Keep cloud tools (`nlm`, Web-AI `pack-context`, Workspace MCPs) strictly **Opt-In** behind **Dual Group `D` Data-Egress Lock**.
+Probe local CLIs read-only with `--include-utilities` (`sync-capabilities --dry-run --include-utilities`). Verify every Non-ADE tool across `DOCUMENTED_FIT -> INSTALLED_LOCALLY -> SMOKE_TESTED_ON_SAMPLE`. Keep cloud tools (`nlm`, Web-AI `pack-context`, Workspace MCPs) strictly **Opt-In** behind **Dual Group `D` Data-Egress Lock**. **Zero-Orphan MCP-Skill Rule (Public Starter):** optional MCP servers listed below are **not** pre-installed, and the `86` bundled Public skills carry `0` mandatory `mcp:*` dependencies — install/enable an MCP and its companion skills only when the user explicitly opts in during Stage 1 Tool Discovery.
 
 | Preset Family | Recommended Local / Non-ADE / Opt-In CLIs | Bundled APWU Skills (`route` -> `load`) | Optional MCP / Bridges |
 |---|---|---|---|

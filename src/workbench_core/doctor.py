@@ -19,7 +19,12 @@ from .host import inventory, resolve_host
 from .layout import detect_layout
 from .linter import lint
 from .paths import is_junction, read_json, resolve_library_root, strict_json_loads
-from .runtimes import load_runtime_profiles, resolve_qa_runtime
+from .runtimes import (
+    _resolve_external_executable,
+    _safe_runtime_environment,
+    load_runtime_profiles,
+    resolve_qa_runtime,
+)
 
 _UNITTEST_SUMMARY_RE = re.compile(r"Ran\s+(\d+)\s+tests?\s+in\s+([0-9.]+s)")
 _SEMVER_RE = re.compile(r"^\s*v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z.-]+)?\s*$")
@@ -377,9 +382,11 @@ def _inspect_workspaces_hygiene(root_path, layout):
 
     if (root_path / ".git").exists():
         try:
+            git_exe = _resolve_external_executable("git", workspace=root_path, raw_workspace=root)
             proc = subprocess.run(
-                ["git", "worktree", "list", "--porcelain"],
+                [str(git_exe), "worktree", "list", "--porcelain"],
                 cwd=root_path,
+                env=_safe_runtime_environment(),
                 shell=False,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
@@ -399,7 +406,7 @@ def _inspect_workspaces_hygiene(root_path, layout):
                 for wt in wt_paths:
                     if os.path.normcase(os.path.realpath(wt)) != main_norm:
                         secondary_worktrees.append(wt)
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError, ValueError):
             pass
 
     return {

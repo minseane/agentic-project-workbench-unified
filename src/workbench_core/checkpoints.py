@@ -1,4 +1,5 @@
 """Immutable, project-scoped recovery records with file hash verification."""
+from contextlib import nullcontext
 from dataclasses import asdict
 from datetime import datetime, timezone
 import os
@@ -9,8 +10,8 @@ from uuid import uuid4
 from .orchestration import FileEvidence, _sequence
 from .paths import _safe_link_count
 from .projects import (
-    PROJECTS, LIFECYCLE_LOCK, _no_authorization_required, evidence_path, file_hash, memory_pointer, read_data, record_hash,
-    safe_text, slug, workspace_lock, write_data,
+    PROJECTS, LIFECYCLE_LOCK, _LOCK_SEAL, WorkspaceLockToken, _no_authorization_required, evidence_path, file_hash,
+    memory_pointer, read_data, record_hash, safe_text, slug, workspace_lock, write_data,
 )
 
 BASE = "state/checkpoints"
@@ -90,7 +91,7 @@ class CheckpointStore:
                 return
 
     def create(self, scope_id, *, summary, files=(), task_id=None, work_package_id=None,
-               pending=(), completed=(), blocked=(), memory_pointers=()):
+               pending=(), completed=(), blocked=(), memory_pointers=(), _lifecycle_lock_token=None):
         slug(scope_id)
         state = _items(task_id, work_package_id, pending, completed, blocked, summary, memory_pointers)
         paths = _sequence(files, evidence_path)
@@ -99,7 +100,22 @@ class CheckpointStore:
         folder = f"{BASE}/{scope_id}"
         self.authorize(f"{self.prefix}/{folder}")
         lifecycle_lock = f"{self.prefix}/{LIFECYCLE_LOCK}"
-        with workspace_lock(self.factory.root, lifecycle_lock, self.authorize), \
+        if _lifecycle_lock_token is not None:
+            root_resolved = self.factory.root.resolve(strict=True)
+            if (
+                not isinstance(_lifecycle_lock_token, WorkspaceLockToken)
+                or _lifecycle_lock_token._seal is not _LOCK_SEAL
+                or not _lifecycle_lock_token.active
+                or _lifecycle_lock_token.shared
+                or _lifecycle_lock_token.owner_pid != os.getpid()
+                or os.path.normcase(str(_lifecycle_lock_token.root)) != os.path.normcase(str(root_resolved))
+                or os.path.normcase(_lifecycle_lock_token.rel) != os.path.normcase(lifecycle_lock)
+            ):
+                raise ValueError("active lifecycle lock token required")
+            lifecycle_ctx = nullcontext()
+        else:
+            lifecycle_ctx = workspace_lock(self.factory.root, lifecycle_lock, self.authorize)
+        with lifecycle_ctx, \
                 workspace_lock(self.factory.root, f"{self.prefix}/{LOCK}", self.authorize) as checkpoint_lock_token:
             # Hold the lifecycle lock across ACTIVE validation and checkpoint publication.
             self.factory.ensure_active(self.project_id)

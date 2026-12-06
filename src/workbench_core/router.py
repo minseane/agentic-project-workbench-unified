@@ -90,11 +90,17 @@ def _resolve_mechanism_tie(viable, query, mechanisms, lead, *, names=False, same
         ]
         if len(distinct_hits) == 1:
             return distinct_hits[0], f"MECHANISM_DISTINCT:{cluster['cluster_id']}", tied_ids
-        owners = set(cluster.get("canonical_owner", []))
+        owner_order = list(cluster.get("canonical_owner", []))
+        owners = set(owner_order)
         owner_hits = [h for h in tied if h["item"]["id"] in owners]
         non_owner_hits = [h for h in tied if h["item"]["id"] not in owners]
         if len(owner_hits) == 1 and non_owner_hits:
             return owner_hits[0], f"MECHANISM_OWNER:{cluster['cluster_id']}", tied_ids
+        if len(owner_hits) >= 2:
+            by_id = {h["item"]["id"]: h for h in owner_hits}
+            for preferred_id in owner_order:
+                if preferred_id in by_id:
+                    return by_id[preferred_id], f"MECHANISM_OWNER:{cluster['cluster_id']}", tied_ids
     return None, None, set()
 
 

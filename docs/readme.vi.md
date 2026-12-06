@@ -4,13 +4,13 @@
 
 **Biến mọi trợ lý AI lập trình bạn đang dùng thành một xưởng làm việc kỷ luật 5 chặng — không cài gói ngoài, không khóa cứng công nghệ.**
 
-*Từ ý tưởng thô hoặc kho mã sẵn có đến thành phẩm chạy độc lập — dẫn dắt theo 5 chặng chuẩn (`W1 -> W5`), kèm 5 bộ preset chuyên sâu, 95 skill mã nguồn mở, QA mù độc lập và Evolution Radar không daemon.*
+*Từ ý tưởng thô hoặc kho mã sẵn có đến thành phẩm chạy độc lập — dẫn dắt theo 5 chặng chuẩn (`W1 -> W5`), kèm 5 bộ preset chuyên sâu, 86 skill OSS thuần giấy phép mở (`0` phụ thuộc MCP bắt buộc), QA mù độc lập và Evolution Radar không daemon.*
 
 [![CI](https://img.shields.io/github/actions/workflow/status/minseane/agentic-project-workbench-unified/ci.yml?style=flat-square&label=CI)](https://github.com/minseane/agentic-project-workbench-unified/actions/workflows/ci.yml)
 ![Python 3.11–3.15](https://img.shields.io/badge/Python-3.11%E2%80%933.15%20stdlib-3776AB?style=flat-square&logo=python&logoColor=white)
 ![0 Thư Viện Ngoài](https://img.shields.io/badge/Dependencies-Zero-2EA44F?style=flat-square)
-![95 Skill OSS](https://img.shields.io/badge/Verified%20Skills-95%20OSS-6F42C1?style=flat-square)
-![Giấy phép: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-E05D44?style=flat-square)
+![86 Skill OSS](https://img.shields.io/badge/Verified%20Skills-86%20OSS-6F42C1?style=flat-square)
+![Giấy phép: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)
 
 [Vì Sao Dùng APWU](#-vì-sao-nên-dùng-apwu) · [Quy Trình 5 Chặng](#-5-chặng-quy-trình-chuẩn-pdl-5w) · [Tính Năng](#-tính-năng-nổi-bật) · [Chạy Nhanh](#-chạy-nhanh-trong-60-giây) · [5 Bộ Preset](#-5-bộ-quy-trình-mẫu-pdp-sâu) · [Cây Thành Phẩm](#-cấu-trúc-một-workspace-hoàn-chỉnh) · [Lệnh CLI](#-các-lệnh-cli-thiết-yếu) · [FAQ](#-câu-hỏi-thường-gặp) · [English README](../README.md)
 
@@ -28,7 +28,7 @@
 $ python -B wb.py --json verify-core --portable
 { "status": "PASS", "mode": "portable", "stages": {
     "lint":     { "status": "PASS", "errors": [] },
-    "validate": { "status": "PASS", "v01_canonical": 95 },
+    "validate": { "status": "PASS", "v01_canonical": 86 },
     "doctor":   { "status": "PASS", "layout": "oss" },
     "unittest": { "status": "PASS" } } }
 ```
@@ -39,7 +39,7 @@ $ python -B wb.py --json verify-core --portable
 
 Trợ lý AI viết code rất nhanh, nhưng khi làm dự án thực tế nhiều bước thường lặp lại đúng những điểm yếu quen thuộc: sửa file trước khi thống nhất phạm vi, đoán mò trên thư mục lớn thay vì đọc có hệ thống, tự ý đổi kế hoạch giữa chừng không qua phản biện, tự code rồi tự chấm đạt, hoặc khiến sản phẩm bị ràng buộc vào công cụ điều phối.
 
-**APWU** không phải ứng dụng Chat UI hay dịch vụ SaaS trả phí. Đây là **xưởng làm việc thuần thư viện chuẩn Python 3.11–3.15** (`wb.py` / `workbench_core`, `0` gói cài ngoài) gắn trực tiếp vào AI IDE hoặc CLI bạn đang dùng. Bạn chỉ cần trao đổi bằng ngôn ngữ tự nhiên; APWU lặng lẽ giữ các lan can an toàn ở hậu trường — tách từng dự án vào không gian cô lập, dừng xin duyệt trước khi ghi đĩa hay đẩy dữ liệu lên cloud, kiểm băm skill, chạy QA mù, và giữ thành phẩm đầu ra **chạy độc lập 100%**.
+**APWU** không phải ứng dụng Chat UI hay dịch vụ SaaS trả phí. Đây là **xưởng làm việc thuần thư viện chuẩn Python 3.11–3.15** (`wb.py` / `workbench_core`, `0` gói cài ngoài, **giấy phép MIT**) gắn trực tiếp vào AI IDE hoặc CLI bạn đang dùng. Bạn chỉ cần trao đổi bằng ngôn ngữ tự nhiên; APWU lặng lẽ giữ các lan can an toàn ở hậu trường — tách từng dự án vào không gian cô lập, dừng xin duyệt trước khi ghi đĩa hay đẩy dữ liệu lên cloud, kiểm băm skill, chạy QA mù, và bảo toàn **quyền sở hữu 100% thành phẩm (Output Ownership)** — mọi sản phẩm bạn tạo trong `deliverables/` thuộc toàn quyền của bạn (tự do đóng mã nguồn & thương mại hóa).
 
 | Vấn Đề Khi Dùng AI Làm Dự Án | Cách APWU Giải Quyết |
 | :--- | :--- |
@@ -69,13 +69,13 @@ Mỗi dự án tự co giãn theo 3 làn `Quick`, `Fast`, `Full` (xem [execution
 ## ✨ Tính Năng Nổi Bật
 
 - **🛡️ Khởi Tạo An Toàn (`/apwu-new`) & Chốt Nguyên Tử (`project ready`)**
-  `0` ghi đĩa, `0` cài đặt và `0` đẩy dữ liệu lên cloud trước khi bạn duyệt Gate 1. Tự phân loại `NEW_PROJECT`, `RECONFIGURE_EXISTING` (tiếp quản kho code có sẵn đúng chặng hiện tại không phải làm lại từ đầu), `AUDIT_ONLY`, hoặc `AMBIGUOUS_STOP` (gọi `/new` trống thì dừng hỏi bằng ngôn ngữ đời thường trước).
+  `0` ghi đĩa, `0` cài đặt và `0` đẩy dữ liệu lên cloud trước khi bạn duyệt Gate 1. Tự phân loại `NEW_PROJECT`, `RECONFIGURE_EXISTING` (tiếp quản kho code có sẵn đúng chặng hiện tại không phải làm lại từ đầu), `AUDIT_ONLY`, `W5_EXISTING_DISPATCH`, hoặc `AMBIGUOUS_STOP` (gọi `/new` trống thì dừng hỏi bằng ngôn ngữ đời thường trước).
 - **🎛️ Văn Phong 3 Mức (`vibe | balanced | expert`) & Giao Tiếp 7 Intent**
   Tự chỉnh độ sâu kỹ thuật theo từng dự án (`_project/state.md`) và nhớ thói quen cá nhân cục bộ (`user_preferences.local.json`), đổi nhanh bằng `/level` ([communication-protocol.md](communication-protocol.md)).
 - **⚙️ Bộ Lõi Thuần Python 3.11–3.15 (`wb.py`)**
   Không cần `pip install` trên Windows, macOS và Linux; tích hợp 8 cổng kiểm tra cấu trúc & bảo mật (`L01–L08`, chặn lộ secret/đường dẫn cá nhân, giữ vệ sinh README) và cấu hình `config/runtime_profiles.json` trung tính.
-- **🧭 95 Skill Mã Nguồn Mở Đã Kiểm Duyệt + Bộ Định Tuyến Cục Bộ**
-  Gói sẵn 3 skill lõi và 92 skill cộng đồng từ 14 kho (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, `AGPL-3.0`). Lệnh `route` chấm BM25 hiểu phủ định kết hợp phân xử hòa điểm `mechanisms.json` (`0` tốn API), còn `load` đối soát SHA-256 trên cả `SKILL.md` lẫn tài liệu tham chiếu.
+- **🧭 86 Skill OSS Thuần Permissive (`0` Phụ Thuộc MCP Bắt Buộc) + Bộ Định Tuyến Cục Bộ**
+  Gói sẵn 3 skill lõi `MIT` và 83 skill cộng đồng từ 12 kho permissive (`MIT`, `Apache-2.0`) theo quy tắc **Zero-Orphan MCP-Skill** (`0` skill đòi `mcp:*` đóng sẵn — các MCP tùy chọn chỉ được gợi ý ở Stage 1 Tool Discovery). Lệnh `route` chấm BM25 hiểu phủ định kết hợp phân xử hòa điểm `mechanisms.json` (`0` tốn API), còn `load` đối soát SHA-256 trên cả `SKILL.md` lẫn tài liệu tham chiếu.
 - **📡 Living Evolution Radar Tùy Chọn (`evolution-*`)**
   Không daemon, không gọi mạng ngầm. Theo dõi thay đổi Git (`<last_sha>..HEAD`, tùy chọn `--include-dirty`) và thư mục ZIP (`capsule_sha256`) có trần cứng `8 KiB/file` (`32 KiB/workspace`), lọc ý tưởng đã từ chối theo slug/nguồn, và tự động gọn sổ `DECISION_LEDGER.md <= 150` dòng ([evolution-radar.md](evolution-radar.md)).
 - **🔒 Khóa Kép Cloud Group `D`, `nlm` & Cầu Nối Web-AI**
@@ -187,9 +187,9 @@ Mọi đóng góp gọn gàng, thực tế và không kéo thêm thư viện ngo
 ## ❓ Câu Hỏi Thường Gặp
 
 <details>
-<summary><strong>Thành phẩm sau khi làm xong có bị lệ thuộc vào kho APWU không?</strong></summary>
+<summary><strong>Ai sở hữu code, báo cáo hay sản phẩm tôi tạo bằng APWU? Có được đóng mã nguồn & thương mại hóa không?</strong></summary>
 
-Không. APWU chỉ đóng vai trò xưởng thiết kế, xây dựng và kiểm chứng. Ứng dụng, CLI, file tự động hóa hay báo cáo khoa học trong `deliverables/` chạy độc lập 100%.
+**Bạn sở hữu `100%` thành phẩm của mình (`Output Ownership`).** APWU dùng giấy phép **MIT** thoáng và chỉ đứng ở lớp xưởng thiết kế, xây dựng, kiểm chứng. Mọi ứng dụng, CLI, tự động hóa hay báo cáo khoa học bạn xuất xưởng trong `deliverables/` hoàn toàn thuộc quyền sở hữu của bạn — tự do đóng mã nguồn, thương mại hóa hoặc chạy độc lập `100%` không cần APWU.
 </details>
 
 <details>
@@ -214,5 +214,5 @@ Có. Chọn `RECONFIGURE_EXISTING` khi chạy `/apwu-new` để bọc thêm chec
 
 ## 🙏 Ghi Nhận Nguồn Mở & Giấy Phép
 
-- **92 skill từ 14 kho mã nguồn mở:** Xem danh sách chi tiết tại [README tiếng Anh](../README.md) và bản sao giấy phép đầy đủ trong `skills/third-party/*/` cùng [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
-- **Giấy phép gốc:** **GNU Affero General Public License v3.0 (`AGPL-3.0`)** — xem [LICENSE](../LICENSE).
+- **83 skill từ 12 kho mã nguồn mở thuần permissive (`MIT` / `Apache-2.0`):** Xem danh sách chi tiết tại [README tiếng Anh](../README.md) và bản sao giấy phép đầy đủ trong `skills/third-party/*/` cùng [THIRD_PARTY_LICENSES.md](../THIRD_PARTY_LICENSES.md).
+- **Giấy phép gốc & Quyền Sở Hữu Thành Phẩm (`Output Ownership`):** **MIT License** (`Copyright (c) 2026 Minsea`) — xem [LICENSE](../LICENSE). Mọi thành phẩm tạo ra trong `deliverables/` thuộc `100%` quyền sở hữu của người dùng (tự do đóng mã nguồn & thương mại hóa).

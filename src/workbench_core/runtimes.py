@@ -10,17 +10,25 @@ import stat
 import subprocess
 import threading
 import time
+from urllib.parse import urlsplit
 
 from .layout import detect_layout, discover_repo_root
 from .models import Job
 from .paths import is_junction, read_json, strict_json_loads, within
 from .projects import confined
 
-_CORE_ROOT = discover_repo_root(__file__)
-_RUNTIME_PROFILES_REL = Path("03_CAPABILITY_ROUTING/config/runtime_profiles.json")
-_RUNTIME_PROFILES_LOCAL_REL = Path("03_CAPABILITY_ROUTING/config/runtime_profiles.local.json")
 _ALLOWED_REASONING_EFFORTS = frozenset({"minimal", "low", "medium", "high", "xhigh"})
 _CMD_UNSAFE_CHARS = frozenset('&|<>^%!"\r\n\0')
+
+
+try:
+    _IMPORT_TIME_CORE_ROOT = discover_repo_root(__file__)
+except ValueError:
+    _IMPORT_TIME_CORE_ROOT = None
+
+
+def _default_core_root():
+    return _IMPORT_TIME_CORE_ROOT if _IMPORT_TIME_CORE_ROOT is not None else discover_repo_root(__file__)
 
 _QUOTA_ERROR_RE = re.compile(
     r"(?i)(?:rate[- ]?limit|quota|usage\s+limit|\b429\b|too\s+many\s+requests|"
@@ -40,10 +48,23 @@ def _is_windows():
     return os.name == "nt"
 
 
+def _windows_system32_exe(exe_name):
+    """Resolve a trusted Windows System32 executable path instead of trusting ambient PATH/COMSPEC."""
+    if _is_windows():
+        sys_root = os.environ.get("SystemRoot") or os.environ.get("WINDIR") or r"C:\Windows"
+        cand = Path(sys_root) / "System32" / exe_name
+        try:
+            if cand.is_file():
+                return str(cand.resolve(strict=True))
+        except OSError:
+            pass
+    return exe_name
+
+
 def _prepare_execution_args(executable, args):
-    """Wrap trusted Windows .cmd shims via cmd.exe /d /s /c with shell=False."""
+    """Wrap trusted Windows .cmd shims via trusted System32 cmd.exe /d /s /c with shell=False."""
     if _is_windows() and Path(executable).suffix.lower() == ".cmd":
-        comspec = os.environ.get("COMSPEC", "cmd.exe")
+        comspec = _windows_system32_exe("cmd.exe")
         for item in (comspec, executable, *args[1:]):
             if not isinstance(item, str) or any(ch in _CMD_UNSAFE_CHARS for ch in item):
                 raise ValueError("unsafe character in Windows .cmd runtime argument")
@@ -194,15 +215,15 @@ def _read_profile_json(root_dir, rel_path, *, fallback=False):
 def load_runtime_profiles(root=None, *, include_local=None):
     if include_local is None:
         include_local = os.environ.get("WORKBENCH_PORTABLE_CI") != "1"
-    base_dir = Path(root) if root is not None else _CORE_ROOT
+    base_dir = Path(root) if root is not None else _default_core_root()
     cfg_dir = detect_layout(base_dir).config_dir
     profile_rel = f"{cfg_dir}/runtime_profiles.json"
     used_fallback = False
     if (base_dir / profile_rel).is_file():
         profile_root = base_dir
     else:
-        profile_root = _CORE_ROOT
-        profile_rel = f"{detect_layout(_CORE_ROOT).config_dir}/runtime_profiles.json"
+        profile_root = _default_core_root()
+        profile_rel = f"{detect_layout(profile_root).config_dir}/runtime_profiles.json"
         used_fallback = True
     data = _read_profile_json(profile_root, profile_rel, fallback=used_fallback)
     validate_runtime_profiles(strict_json_loads(json.dumps(data)), source=profile_rel)
@@ -291,16 +312,50 @@ _SAFE_ENV = frozenset({
     "XDG_CACHE_HOME", "XDG_STATE_HOME", "CODEX_HOME", "ANTIGRAVITY_HOME",
     "GEMINI_CLI_HOME", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
     "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "CLAUDE_CONFIG_DIR",
-    "PYTHONUTF8", "PYTHONIOENCODING", "NO_COLOR",
+    "PYTHONUTF8", "PYTHONIOENCODING",
+    "UV_CACHE_DIR", "UV_PYTHON_INSTALL_DIR", "VIRTUAL_ENV", "CONDA_PREFIX",
+    "CARGO_HOME", "RUSTUP_HOME", "GOPATH", "GOROOT", "NVM_DIR", "FNM_DIR",
+    "VOLTA_HOME", "PNPM_HOME", "BUN_INSTALL", "OPENCODE_CONFIG_DIR",
+    "OPENCODE_HOME", "SSH_AUTH_SOCK",
 })
+_PROXY_ENV_KEYS = frozenset({"HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY"})
+
+
+def _is_credential_free_proxy(name, value):
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if not text or any(ord(ch) < 32 for ch in text):
+        return False
+    if name.upper() == "NO_PROXY":
+        return "@" not in text
+    candidate = text if "://" in text else f"http://{text}"
+    try:
+        parsed = urlsplit(candidate)
+        _ = parsed.port
+    except ValueError:
+        return False
+    return (
+        parsed.scheme.casefold() in {"http", "https", "socks4", "socks4a", "socks5", "socks5h"}
+        and bool(parsed.hostname)
+        and parsed.username is None
+        and parsed.password is None
+        and "@" not in (parsed.netloc or "")
+        and not parsed.query
+        and not parsed.fragment
+        and parsed.path in {"", "/"}
+    )
 
 
 def _safe_runtime_environment():
-    # Allow only known non-secret OS/configuration paths. A denylist cannot
-    # reliably recognize arbitrary custom secret variable names.
+    # Allow only known non-secret OS/configuration/toolchain paths plus credential-free proxy vars.
     env = {
         name: value for name, value in os.environ.items()
-        if name.upper() in _SAFE_ENV or name.upper().startswith("LC_")
+        if (
+            name.upper() in _SAFE_ENV
+            or name.upper().startswith("LC_")
+            or (name.upper() in _PROXY_ENV_KEYS and _is_credential_free_proxy(name, value))
+        )
     }
     env.setdefault("GIT_TERMINAL_PROMPT", "0")
     return env
@@ -355,7 +410,17 @@ def resolve_qa_runtime(root=None, *, preferred_chain=("codex", "claude-code"),
     if include_local is None:
         include_local = os.environ.get("WORKBENCH_PORTABLE_CI") != "1"
     target_os = os_name or os.name
-    finder = which_fn or shutil.which
+    if which_fn is not None:
+        finder = which_fn
+    elif target_os == os.name:
+        ws_root = Path(root).resolve(strict=True) if root is not None else _default_core_root()
+        def finder(exe_name):
+            try:
+                return _resolve_external_executable(exe_name, workspace=ws_root)
+            except (OSError, ValueError):
+                return None
+    else:
+        finder = shutil.which
     profiles = load_runtime_profiles(root, include_local=include_local).get("runtimes", {})
     blocked = {k.casefold(): v for k, v in (unavailable or {}).items()}
     exe_key = "executable_nt" if target_os == "nt" else "executable_posix"
@@ -426,67 +491,223 @@ def resolve_qa_runtime(root=None, *, preferred_chain=("codex", "claude-code"),
     }
 
 
+_IO_REPARSE_TAG_APPEXECLINK = getattr(stat, "IO_REPARSE_TAG_APPEXECLINK", 0x8000001B)
+
+
+def _is_windows_app_exec_stub(path, linfo):
+    if not _is_windows():
+        return False
+    attrs = getattr(linfo, "st_file_attributes", 0)
+    if not (attrs & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+        return False
+    if getattr(linfo, "st_reparse_tag", 0) == _IO_REPARSE_TAG_APPEXECLINK:
+        return True
+    return linfo.st_size == 0 and "windowsapps" in str(path).casefold()
+
+
 def _resolve_external_executable(executable, *, workspace, raw_workspace=None):
     """Resolve an executable from trusted PATH or absolute path and keep it outside workspace."""
     workspace = Path(workspace)
     raw_ws = Path(os.path.normpath(str(raw_workspace or workspace)))
     requested = Path(executable)
-    if requested.is_absolute():
-        candidate = requested
-    else:
-        if requested.name != executable:
-            raise ValueError("runtime executable must be a name or an absolute binary path")
-        candidate = None
-        for entry in os.get_exec_path():
-            directory = Path(entry)
-            if not directory.is_absolute():
-                continue
-            found = shutil.which(str(directory / executable))
-            if found:
-                candidate = Path(found)
-                break
-        if candidate is None:
-            raise ValueError("native runtime binary was not found on trusted PATH entries")
 
     def _in_ws(p):
         norm = Path(os.path.normpath(str(p)))
         return any(norm == root or norm.is_relative_to(root) for root in (workspace, raw_ws))
 
-    if _in_ws(candidate):
-        raise ValueError("native runtime binary must be a regular file outside the workspace")
-
-    if _is_windows():
-        cursor = candidate
-        while True:
-            try:
-                info = cursor.lstat()
-            except FileNotFoundError:
-                raise ValueError("native runtime binary does not exist") from None
-            if (stat.S_ISLNK(info.st_mode)
-                    or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
-                raise ValueError("runtime executable path contains a symlink or reparse point")
-            if cursor.parent == cursor:
-                break
-            cursor = cursor.parent
-    else:
+    def _validate_candidate(candidate, *, allow_stub_skip=False):
+        if _in_ws(candidate):
+            raise ValueError("native runtime binary must be a regular file outside the workspace")
         try:
-            candidate.lstat()
+            linfo = candidate.lstat()
         except FileNotFoundError:
             raise ValueError("native runtime binary does not exist") from None
+        if allow_stub_skip and _is_windows_app_exec_stub(candidate, linfo):
+            return None
+        try:
+            resolved = candidate.resolve(strict=True)
+        except (FileNotFoundError, OSError, RuntimeError):
+            raise ValueError("native runtime binary does not exist") from None
+        if not resolved.is_absolute() or _in_ws(resolved):
+            raise ValueError("native runtime binary must be a regular file outside the workspace")
+        try:
+            rinfo = resolved.lstat()
+        except OSError:
+            raise ValueError("native runtime binary does not exist") from None
+        if not stat.S_ISREG(rinfo.st_mode):
+            raise ValueError("native runtime binary must be a regular file outside the workspace")
+        if _is_windows():
+            if _is_windows_app_exec_stub(resolved, rinfo):
+                if allow_stub_skip:
+                    return None
+                raise ValueError("Windows Store app execution alias stub is not a runnable runtime binary")
+            if resolved.suffix.lower() not in {".exe", ".cmd"}:
+                raise ValueError("Windows runtime requires a native .exe or trusted .cmd")
+        elif not os.access(resolved, os.X_OK):
+            raise ValueError("POSIX runtime binary must be executable")
+        return str(resolved)
 
+    if requested.is_absolute():
+        return _validate_candidate(requested, allow_stub_skip=False)
+
+    if requested.name != executable:
+        raise ValueError("runtime executable must be a name or an absolute binary path")
+    last_error = None
+    for entry in os.get_exec_path():
+        directory = Path(entry)
+        if not directory.is_absolute():
+            continue
+        found = shutil.which(str(directory / executable))
+        if not found:
+            continue
+        cand = Path(found)
+        if _in_ws(cand):
+            raise ValueError("native runtime binary must be a regular file outside the workspace")
+        try:
+            validated = _validate_candidate(cand, allow_stub_skip=True)
+        except ValueError as exc:
+            if "outside the workspace" in str(exc):
+                raise
+            last_error = exc
+            continue
+        if validated is not None:
+            return validated
+        last_error = ValueError("Windows Store app execution alias stub skipped on PATH")
+    if last_error is not None:
+        raise last_error
+    raise ValueError("native runtime binary was not found on trusted PATH entries")
+
+
+def _terminate_process_tree(proc):
+    # Always attempt group/tree termination even if direct parent already exited
+    # while a grandchild still holds stdout/stderr pipes open.
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                [_windows_system32_exe("taskkill.exe"), "/F", "/T", "/PID", str(proc.pid)],
+                env=_safe_runtime_environment(),
+                shell=False,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                timeout=2,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+    else:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (OSError, ProcessLookupError):
+            pass
+    if proc.poll() is None:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
+def _run_bounded_subprocess(exec_args, *, cwd, stdin, env, timeout, on_line=None, terminate_fn=None):
+    """Run a subprocess with process-group isolation and non-blocking pipe cleanup on timeout."""
+    killer = terminate_fn or _terminate_process_tree
+    deadline = time.monotonic() + timeout
+    popen_kwargs = {}
+    if os.name == "nt":
+        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        popen_kwargs["start_new_session"] = True
+    stdin_arg = subprocess.PIPE if stdin is not None else subprocess.DEVNULL
+    proc = subprocess.Popen(
+        exec_args,
+        cwd=cwd,
+        shell=False,
+        stdin=stdin_arg,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        **popen_kwargs,
+    )
+    out_chunks, err_chunks = [], []
+    callback_errors = []
+
+    def feed_stdin():
+        try:
+            if stdin:
+                proc.stdin.write(stdin)
+        except (BrokenPipeError, OSError):
+            pass
+        finally:
+            if proc.stdin is not None:
+                try:
+                    proc.stdin.close()
+                except (BrokenPipeError, OSError):
+                    pass
+
+    def drain(stream_obj, channel, sink):
+        try:
+            for line in stream_obj:
+                sink.append(line)
+                if on_line is not None and not callback_errors:
+                    try:
+                        on_line(channel, line)
+                    except BaseException as exc:
+                        callback_errors.append(exc)
+                        killer(proc)
+                        break
+        except (OSError, ValueError):
+            pass
+        finally:
+            try:
+                stream_obj.close()
+            except OSError:
+                pass
+
+    t_in = threading.Thread(target=feed_stdin, daemon=True) if stdin is not None else None
+    t_out = threading.Thread(target=drain, args=(proc.stdout, "stdout", out_chunks), daemon=True)
+    t_err = threading.Thread(target=drain, args=(proc.stderr, "stderr", err_chunks), daemon=True)
+    t_out.start()
+    t_err.start()
+    if t_in is not None:
+        t_in.start()
+    active_pairs = tuple(p for p in ((t_in, proc.stdin), (t_out, proc.stdout), (t_err, proc.stderr)) if p[0] is not None)
     try:
-        resolved = candidate.resolve(strict=True)
-    except FileNotFoundError:
-        raise ValueError("native runtime binary does not exist") from None
-
-    if not resolved.is_absolute() or not resolved.is_file() or _in_ws(resolved):
-        raise ValueError("native runtime binary must be a regular file outside the workspace")
-    if _is_windows():
-        if resolved.suffix.lower() not in {".exe", ".cmd"}:
-            raise ValueError("Windows runtime requires a native .exe or trusted .cmd")
-    elif not os.access(resolved, os.X_OK):
-        raise ValueError("POSIX runtime binary must be executable")
-    return str(resolved)
+        proc.wait(timeout=max(0.0, deadline - time.monotonic()))
+        for thread, _ in active_pairs:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(exec_args, timeout)
+            thread.join(timeout=remaining)
+            if thread.is_alive():
+                raise subprocess.TimeoutExpired(exec_args, timeout)
+    except subprocess.TimeoutExpired:
+        killer(proc)
+        try:
+            proc.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            pass
+        # Join before closing so we never block the main thread on CPython BufferedReader's
+        # internal C lock when an orphaned Windows grandchild still holds the pipe open.
+        for thread, stream_obj in active_pairs:
+            thread.join(timeout=0.2)
+            if not thread.is_alive() and stream_obj is not None:
+                try:
+                    stream_obj.close()
+                except OSError:
+                    pass
+        raise TimeoutError("native runtime exceeded the configured timeout") from None
+    if callback_errors:
+        killer(proc)
+        for thread, stream_obj in active_pairs:
+            thread.join(timeout=0.2)
+            if not thread.is_alive() and stream_obj is not None:
+                try:
+                    stream_obj.close()
+                except OSError:
+                    pass
+        raise callback_errors[0]
+    return RuntimeResult(proc.returncode, "".join(out_chunks), "".join(err_chunks))
 
 
 class _RuntimeAdapter:
@@ -587,128 +808,18 @@ class _RuntimeAdapter:
 
     @staticmethod
     def _terminate_process_tree(proc):
-        # Always attempt group/tree termination even if direct parent already exited
-        # while a grandchild still holds stdout/stderr pipes open.
-        if os.name == "nt":
-            try:
-                subprocess.run(
-                    ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
-                    shell=False,
-                    stdin=subprocess.DEVNULL,
-                    capture_output=True,
-                    timeout=2,
-                    check=False,
-                )
-            except (OSError, subprocess.SubprocessError):
-                pass
-        else:
-            try:
-                os.killpg(proc.pid, signal.SIGKILL)
-            except (OSError, ProcessLookupError):
-                pass
-        if proc.poll() is None:
-            try:
-                proc.kill()
-            except OSError:
-                pass
+        _terminate_process_tree(proc)
 
     def _run_streaming(self, exec_args, target, stdin, env, on_line):
-        deadline = time.monotonic() + self.timeout
-        popen_kwargs = {}
-        if os.name == "nt":
-            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        else:
-            popen_kwargs["start_new_session"] = True
-        proc = subprocess.Popen(
+        return _run_bounded_subprocess(
             exec_args,
             cwd=target,
-            shell=False,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
+            stdin=stdin,
             env=env,
-            **popen_kwargs,
+            timeout=self.timeout,
+            on_line=on_line,
+            terminate_fn=self._terminate_process_tree,
         )
-        out_chunks, err_chunks = [], []
-        callback_errors = []
-
-        def feed_stdin():
-            try:
-                if stdin:
-                    proc.stdin.write(stdin)
-            except (BrokenPipeError, OSError):
-                pass
-            finally:
-                try:
-                    proc.stdin.close()
-                except (BrokenPipeError, OSError):
-                    pass
-
-        def drain(stream_obj, channel, sink):
-            try:
-                for line in stream_obj:
-                    sink.append(line)
-                    if on_line is not None and not callback_errors:
-                        try:
-                            on_line(channel, line)
-                        except BaseException as exc:
-                            callback_errors.append(exc)
-                            self._terminate_process_tree(proc)
-                            break
-            except (OSError, ValueError):
-                pass
-            finally:
-                try:
-                    stream_obj.close()
-                except OSError:
-                    pass
-
-        t_in = threading.Thread(target=feed_stdin, daemon=True)
-        t_out = threading.Thread(target=drain, args=(proc.stdout, "stdout", out_chunks), daemon=True)
-        t_err = threading.Thread(target=drain, args=(proc.stderr, "stderr", err_chunks), daemon=True)
-        t_out.start()
-        t_err.start()
-        t_in.start()
-        try:
-            proc.wait(timeout=max(0.0, deadline - time.monotonic()))
-            for thread in (t_in, t_out, t_err):
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    raise subprocess.TimeoutExpired(exec_args, self.timeout)
-                thread.join(timeout=remaining)
-                if thread.is_alive():
-                    raise subprocess.TimeoutExpired(exec_args, self.timeout)
-        except subprocess.TimeoutExpired:
-            self._terminate_process_tree(proc)
-            try:
-                proc.wait(timeout=0.5)
-            except subprocess.TimeoutExpired:
-                pass
-            pairs = ((t_in, proc.stdin), (t_out, proc.stdout), (t_err, proc.stderr))
-            for _, stream_obj in pairs:
-                if stream_obj is not None:
-                    try:
-                        stream_obj.close()
-                    except OSError:
-                        pass
-            for thread, _ in pairs:
-                thread.join(timeout=0.2)
-            raise TimeoutError("native runtime exceeded the configured timeout") from None
-        if callback_errors:
-            self._terminate_process_tree(proc)
-            for stream_obj in (proc.stdin, proc.stdout, proc.stderr):
-                if stream_obj is not None:
-                    try:
-                        stream_obj.close()
-                    except OSError:
-                        pass
-            for thread in (t_in, t_out, t_err):
-                thread.join(timeout=0.2)
-            raise callback_errors[0]
-        return RuntimeResult(proc.returncode, "".join(out_chunks), "".join(err_chunks))
 
     def run(self, prompt, *, cwd, write=False, approved=False, contract=None, gate=None,
             workspace_rel=None, write_guard=None, stream=False, on_line=None):
@@ -785,6 +896,30 @@ class CodexCLIAdapter(_RuntimeAdapter):
 class AntigravityCLIAdapter(_RuntimeAdapter):
     profile_key = "antigravity"
     default_executable = "agy.exe" if os.name == "nt" else "agy"
+
+    def __init__(self, workspace, *, executable=None, timeout=None, model=None, effort=None, profile_root=None):
+        super().__init__(
+            workspace,
+            executable=executable,
+            timeout=timeout,
+            model=model,
+            effort=effort,
+            profile_root=profile_root,
+        )
+        if _is_windows() and Path(self.executable).suffix.lower() in {".cmd", ".bat"}:
+            raise ValueError(
+                "AntigravityCLIAdapter requires a native .exe binary on Windows "
+                "(multiline argv prompts cannot safely traverse .cmd/.bat wrappers)"
+            )
+
+    def _binary(self):
+        resolved = super()._binary()
+        if _is_windows() and Path(resolved).suffix.lower() in {".cmd", ".bat"}:
+            raise ValueError(
+                "AntigravityCLIAdapter requires a native .exe binary on Windows "
+                "(multiline argv prompts cannot safely traverse .cmd/.bat wrappers)"
+            )
+        return resolved
 
     def build_command(self, *, write=False, approved=False, contract=None, gate=None, workspace_rel=None):
         self._authorize(write, approved, contract=contract, gate=gate, workspace_rel=workspace_rel)

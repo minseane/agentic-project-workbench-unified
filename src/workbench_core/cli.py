@@ -27,7 +27,9 @@ from .projects import (
     _validate_comm_mode, bootstrap_job_contract, branch_relative, confined,
     evidence_path, file_hash, slug, validate_project_slug, workspace_lock,
 )
-from .paths import digest, json_bytes, read_json, relative, stable_read, strict_json_loads, within
+from .paths import (
+    atomic_replace_with_retry, digest, json_bytes, read_json, relative, stable_read, strict_json_loads, within,
+)
 from .router import route
 from .skills_sync import list_curated_sources, sync_curated_source
 from .sync_capabilities import sync_capabilities
@@ -732,7 +734,7 @@ def _project_dispatch(args):
                     if tmp_payload != bootstrap_dict:
                         raise ValueError(f"conflicting bootstrap temporary file already exists: {tmp_rel}")
                     if os.name == "nt":
-                        os.rename(tmp_target, job_target)
+                        atomic_replace_with_retry(tmp_target, job_target, replace_fn=os.rename)
                     else:
                         os.link(tmp_target, job_target)
                         tmp_target.unlink()
@@ -762,7 +764,7 @@ def _project_dispatch(args):
                             stream.flush()
                             os.fsync(stream.fileno())
                         if os.name == "nt":
-                            os.rename(tmp_target, job_target)
+                            atomic_replace_with_retry(tmp_target, job_target, replace_fn=os.rename)
                         else:
                             os.link(tmp_target, job_target)
                             tmp_target.unlink()

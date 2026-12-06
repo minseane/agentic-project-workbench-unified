@@ -154,28 +154,17 @@
         ]
       },
       "siblings_or_aliases": [
-        "deep-research",
         "search-first",
         "deep-reader"
       ]
     },
     {
       "canonical_owner": [
-        "context-optimization",
-        "bm-orient"
+        "context-optimization"
       ],
       "cluster_id": "memory-context",
       "demote_or_conflict": [],
       "distinct_mechanism": {
-        "bm-checkpoint": [
-          "immutable codex handoff",
-          "resume command"
-        ],
-        "bm-orient": [
-          "resume from",
-          "basic memory checkpoint",
-          "orient codex"
-        ],
         "context-compression": [
           "durable handoff summaries",
           "structured summarization",
@@ -193,7 +182,6 @@
         "context-fundamentals",
         "context-degradation",
         "filesystem-context",
-        "bm-checkpoint",
         "compaction-control-profiling"
       ]
     },
@@ -298,6 +286,30 @@
         "living-docs-governance",
         "diataxis-writer",
         "documentation-writer"
+      ]
+    },
+    {
+      "canonical_owner": [
+        "security-review"
+      ],
+      "cluster_id": "security",
+      "demote_or_conflict": [],
+      "distinct_mechanism": {
+        "security-and-hardening": [
+          "harden",
+          "defense in depth",
+          "csp",
+          "headers"
+        ],
+        "security-review": [
+          "vulnerability",
+          "owasp",
+          "secrets",
+          "auth"
+        ]
+      },
+      "siblings_or_aliases": [
+        "security-and-hardening"
       ]
     }
   ],

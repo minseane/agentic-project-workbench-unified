@@ -10,7 +10,7 @@
 - `wb.py`: Zero-`PYTHONPATH` CLI launcher for Windows, macOS, and Linux (`python -B wb.py ...`).
 - `src/workbench_core/`: Deterministic CLI, skill router (`mechanisms.json` tie-breaking), hash-checked loader, ledger, linter (`L01–L08` + README hygiene), Living Evolution Radar (`evolution.py`), doctor (`--check-update`, `--check-workspaces`), project factory, runtime adapters, and optional Web-AI context bridge (`web_bridge.py`).
 - `config/`: Neutral host/MCP/CLI registries (`*.local.json` overrides are git-ignored), runtime profiles, and surface rules.
-- `skills/core/` & `skills/third-party/`: AGPL-3.0 core skills + verified open-source packs (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, `AGPL-3.0` with explicit `LICENSE` files; `CC-BY-NC` and unlicensed repos blocked).
+- `skills/core/` & `skills/third-party/`: MIT core skills + verified permissive open-source packs (`MIT`, `Apache-2.0`, `BSD` with explicit `LICENSE` files and `0` mandatory `mcp:*` dependencies — **Zero-Orphan MCP-Skill Rule**; `AGPL-3.0`, `GPL-3.0`, `CC-BY-NC`, and unlicensed repos blocked).
 - `skills/curated_skill_sources.json`: Manifest for syncing optional external skill packs into `skills/local_catalog/` via `python -B wb.py skills-sync`.
 - `templates/`, `presets/`, & `workspaces/`: 5 structural templates, 3-layer `PDP` lifecycle presets (`presets/INDEX.md`), and isolated workspaces (`workspaces/` is git-ignored except `.gitkeep`).
 - `.agents/skills/apwu-new/SKILL.md` & `.opencode/commands/apwu-new.md`: Thin `/apwu-new` onboarding projections generated from `docs/new-onboarding.md`.

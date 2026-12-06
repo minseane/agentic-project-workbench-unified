@@ -4,15 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agent-workbench"
-version = "1.4.1"
+version = "1.4.2"
 description = "Zero-dependency Python starter harness for multi-project AI agent routing, QA funnels, and skill integrity."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "AGPL-3.0" }
+license = { text = "MIT" }
 authors = [{ name = "minseane" }]
 dependencies = []
 classifiers = [
-    "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
+    "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",

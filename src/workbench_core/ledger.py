@@ -30,35 +30,68 @@ SENSITIVE = re.compile(
 def _serialize(event):
     return json.dumps(event, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
+def _win_lock_helpers():
+    import ctypes
+    import ctypes.wintypes as wt
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class _Offset(ctypes.Structure):
+        _fields_ = [("Offset", wt.DWORD), ("OffsetHigh", wt.DWORD)]
+
+    class _OffsetUnion(ctypes.Union):
+        _fields_ = [("s", _Offset), ("Pointer", ctypes.c_void_p)]
+
+    class _Overlapped(ctypes.Structure):
+        _anonymous_ = ("u",)
+        _fields_ = [
+            ("Internal", ctypes.c_void_p),
+            ("InternalHigh", ctypes.c_void_p),
+            ("u", _OffsetUnion),
+            ("hEvent", wt.HANDLE),
+        ]
+
+    k32.LockFileEx.argtypes = [wt.HANDLE, wt.DWORD, wt.DWORD, wt.DWORD, wt.DWORD, ctypes.POINTER(_Overlapped)]
+    k32.LockFileEx.restype = wt.BOOL
+    k32.UnlockFileEx.argtypes = [wt.HANDLE, wt.DWORD, wt.DWORD, wt.DWORD, ctypes.POINTER(_Overlapped)]
+    k32.UnlockFileEx.restype = wt.BOOL
+    return ctypes, k32, _Overlapped
+
+
+_WIN_LOCK = _win_lock_helpers() if os.name == "nt" else None
+
+
 @contextmanager
-def _lock(stream):
+def _lock(stream, *, shared=False):
     info = os.fstat(stream.fileno())
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
         raise ValueError("ledger requires a regular file without hardlink aliases")
     if os.name == "nt":
         import msvcrt
+        ctypes_mod, k32, overlapped_cls = _WIN_LOCK
+        handle = msvcrt.get_osfhandle(stream.fileno())
+        flags = 0x1 if shared else 0x3  # LOCKFILE_FAIL_IMMEDIATELY [| LOCKFILE_EXCLUSIVE_LOCK]
         for attempt in range(100):
-            stream.seek(0)
-            try:
-                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            ov = overlapped_cls()
+            if k32.LockFileEx(handle, flags, 0, 1, 0, ctypes_mod.byref(ov)):
                 break
-            except OSError as exc:
-                winerr = getattr(exc, "winerror", None)
-                if exc.errno not in {errno.EACCES, errno.EDEADLK} and winerr not in {32, 33}:
-                    raise
-                if attempt == 99:
-                    raise TimeoutError("timed out acquiring ledger lock") from exc
-                time.sleep(0.05)
+            winerr = ctypes_mod.get_last_error()
+            if winerr not in {32, 33}:
+                raise ctypes_mod.WinError(winerr)
+            if attempt == 99:
+                raise TimeoutError("timed out acquiring ledger lock") from ctypes_mod.WinError(winerr)
+            time.sleep(0.05)
         try:
             yield
         finally:
-            stream.seek(0)
-            msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+            ov_u = overlapped_cls()
+            k32.UnlockFileEx(handle, 0, 1, 0, ctypes_mod.byref(ov_u))
     else:
         import fcntl
+        lock_mode = (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB
         for attempt in range(100):
             try:
-                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(stream, lock_mode)
                 break
             except OSError as exc:
                 if exc.errno not in {errno.EACCES, errno.EAGAIN}:
@@ -166,7 +199,7 @@ class Ledger:
             stream = _open_regular_ledger(target, write=False, root=self.root)
         except FileNotFoundError:
             return []
-        with stream, _lock(stream):
+        with stream, _lock(stream, shared=True):
             return _read(stream)
 
     def append(self, event, *, job_id, skill_id, host, source, version, content_hash,

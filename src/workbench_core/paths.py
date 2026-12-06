@@ -115,8 +115,20 @@ def within(path, roots, *, case_insensitive=None):
     return any(path.is_relative_to(root) for root in normalized_roots)
 
 
+def _normalize_resolved_win_path(path):
+    """Strip Win32 extended-length prefix left by ntpath.realpath under concurrent WinError 32."""
+    if os.name != "nt":
+        return path
+    text = str(path)
+    if text.startswith("\\\\?\\UNC\\"):
+        return Path("\\\\" + text[8:])
+    if len(text) >= 7 and text.startswith("\\\\?\\") and text[5:7] == ":\\":
+        return Path(text[4:])
+    return path
+
+
 def safe_path(root, path):
-    root = Path(root).resolve(strict=True)
+    root = _normalize_resolved_win_path(Path(root).resolve(strict=True))
     cursor = root
     missing = False
     for part in relative(path).parts:
@@ -140,7 +152,7 @@ def safe_path(root, path):
                 raise ValueError(f"unrecognized hard-link alias rejected: {path}")
             continue
         raise ValueError(f"non-regular file rejected: {path}")
-    if not cursor.resolve().is_relative_to(root):
+    if not _normalize_resolved_win_path(cursor.resolve()).is_relative_to(root):
         raise ValueError(f"path escapes workspace: {path}")
     return cursor
 

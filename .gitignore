@@ -18,5 +18,6 @@ workspaces/*
 # Temporary and OS files
 *.tmp
 *.lock
+*.integrating
 .DS_Store
 Thumbs.db

@@ -1,7 +1,7 @@
 ---
 name: workbench-router
 description: Route a task to minimal verified Workbench skills and verify SHA-256 readback before execution. Use when starting structured engineering work, selecting minimal skills under a JOB contract, or verifying loaded skill integrity.
-license: AGPL-3.0
+license: MIT
 ---
 
 # Workbench Router

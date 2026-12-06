@@ -12,9 +12,9 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from .host import MCP_TYPES, _validate_cli_table, _validate_mcp_table
 from .layout import detect_layout, discover_repo_root
 from .paths import atomic_replace_with_retry, json_bytes, read_json, safe_path
-from .runtimes import _resolve_external_executable, _safe_runtime_environment
+from .runtimes import _resolve_external_executable, _run_bounded_subprocess, _safe_runtime_environment
+from .skills_sync import _confined_sync_lock
 
-CONFIG = "03_CAPABILITY_ROUTING/config"
 _VALID_MCP_TYPES = frozenset(MCP_TYPES - {"plugin_mcp"})
 _CLAUDE_BOILERPLATE = (
     "checking mcp server health",
@@ -101,27 +101,21 @@ def _run_probe(executable, args=(), *, timeout=15, workspace=None):
         command = _prepare_probe_command(resolved, args)
         probe_env = _safe_runtime_environment()
         probe_env["NO_COLOR"] = "1"
-        proc = subprocess.run(
+        res = _run_bounded_subprocess(
             command,
-            shell=False,
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
+            cwd=None,
+            stdin=None,
             env=probe_env,
+            timeout=timeout,
         )
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, TimeoutError, subprocess.SubprocessError) as exc:
         return None, "", str(exc)
-    return proc.returncode, proc.stdout or "", proc.stderr or ""
+    return res.returncode, res.stdout or "", res.stderr or ""
 
 
-_SENSITIVE_QUERY_KEYS = frozenset({
-    "access_token", "api_key", "apikey", "auth", "authorization",
-    "key", "password", "passwd", "secret", "sig", "signature", "token",
-})
+_SENSITIVE_QUERY_KEY_RE = re.compile(
+    r"(?i)(?:secret|token|key|auth|pass|pwd|sig|credential|jwt|pat|sas|bearer|session)"
+)
 
 
 def _sanitize_mcp_url(raw_url):
@@ -132,17 +126,45 @@ def _sanitize_mcp_url(raw_url):
     except ValueError:
         raise ValueError("invalid MCP URL") from None
     if not parsed.scheme or not parsed.hostname:
-        return text.split("?", 1)[0].split("#", 1)[0]
+        base = text.split("?", 1)[0].split("#", 1)[0]
+        if "@" in base:
+            slash_idx = base.find("/")
+            at_idx = base.find("@")
+            if slash_idx == -1 or at_idx < slash_idx:
+                base = base[at_idx + 1:]
+        return base
     host = parsed.hostname.casefold()
     if ":" in host and not host.startswith("["):
         host = f"[{host}]"
     netloc = f"{host}:{port}" if port is not None else host
     filtered_q = sorted(
         (k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
-        if k.casefold() not in _SENSITIVE_QUERY_KEYS
+        if not _SENSITIVE_QUERY_KEY_RE.search(k)
     )
     query = urlencode(filtered_q)
     return urlunsplit((parsed.scheme.casefold(), netloc, parsed.path or "/", query, ""))
+
+
+def _mcp_url_auth_fingerprint(raw_url):
+    """Hash URL auth components (userinfo / sensitive query params) without ever persisting raw secrets."""
+    text = raw_url.strip()
+    try:
+        parsed = urlsplit(text)
+    except ValueError:
+        return ""
+    sensitive_q = sorted(
+        (k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+        if _SENSITIVE_QUERY_KEY_RE.search(k)
+    )
+    has_userinfo = parsed.username is not None or parsed.password is not None
+    if not has_userinfo and not sensitive_q:
+        return ""
+    payload = json_bytes({
+        "u": parsed.username or "",
+        "p": parsed.password or "",
+        "q": sensitive_q,
+    })
+    return hashlib.sha256(payload).hexdigest()
 
 
 def _mcp_identity_hash(mcp_type, descriptor):
@@ -208,52 +230,69 @@ def parse_claude_mcp_list(stdout, *, observed_date=None):
                 saw_empty_notice = True
             continue
         non_boilerplate += 1
-        head_match = re.match(r"^([^\s:]+):\s+(.+)$", line)
+        head_match = re.match(r"^([^\s:][^:\r\n]*?(?::[^\s:\r\n]+)*):\s+(.+)$", line)
         if not head_match:
             raise ValueError(f"unrecognized claude mcp list row at line {line_no}")
-        name, rest = head_match.group(1), head_match.group(2)
+        name, rest = head_match.group(1).strip(), head_match.group(2)
         status_suffix_re = re.compile(
             r"^(?P<target>.+?)\s+-\s+(?P<status>(?:[✓✔√✗✘!⚠]\s*)?"
-            r"(?:not\s+connected|connected|disconnected|failed|error|refused|timeout|offline|"
-            r"needs\s+auth(?:entication)?|auth(?:entication)?\s+required|disabled|pending)"
+            r"(?:not\s+connected|connected|disconnected|failed(?:\s+to\s+connect)?|error|refused|timeout|offline|"
+            r"needs\s+auth(?:entication)?|auth(?:entication)?\s+required|disabled|pending|"
+            r"connecting|starting|initializing|unknown)"
             r"(?:\s*\([^)\n]*\))?)\s*$",
             re.IGNORECASE,
         )
         sm = status_suffix_re.match(rest)
         if sm:
             target, status_text = sm.group("target"), sm.group("status")
-        elif " - " in rest:
-            target, status_text = rest.rsplit(" - ", 1)
         else:
             raise ValueError(f"unrecognized claude mcp list row at line {line_no}")
         status_low = status_text.strip().casefold()
+        disabled_status = bool(
+            re.fullmatch(r"(?:[✗✘!⚠]\s*)?disabled(?:\s*\([^)]*\))?", status_low)
+        )
         negated_status = bool(
             re.search(r"\bnot\s+connected\b|\bdisconnect|\bfail|\berror\b|\brefused\b|\btimeout\b|\boffline\b", status_low)
         )
-        connected = (not negated_status) and bool(re.fullmatch(r"(?:[✓✔√]\s*)?connected(?:\s*\([^)]*\))?", status_low))
+        connected = (not disabled_status) and (not negated_status) and bool(
+            re.fullmatch(r"(?:[✓✔√]\s*)?connected(?:\s*\([^)]*\))?", status_low)
+        )
         marker_match = re.search(r"\((HTTP|SSE)(?:\s*[-,][^)]*)?\)", target + " " + status_text, flags=re.IGNORECASE)
         mcp_type = marker_match.group(1).lower() if marker_match else "stdio"
         clean_target = re.sub(r"\s*\((?:HTTP|SSE)\)\s*$", "", target.strip(), flags=re.IGNORECASE)
-        descriptor = (
-            {"url": _sanitize_mcp_url(clean_target)}
-            if mcp_type != "stdio" or "://" in clean_target
-            else {"target": clean_target}
-        )
+        if mcp_type != "stdio" or "://" in clean_target:
+            descriptor = {"url": _sanitize_mcp_url(clean_target)}
+            url_auth_fp = _mcp_url_auth_fingerprint(clean_target)
+            if url_auth_fp:
+                descriptor["url_auth_fp"] = url_auth_fp
+        else:
+            descriptor = {"target": clean_target}
+        if disabled_status:
+            enabled_flag = False
+            handshake_val = "DISABLED"
+            evidence_val = "claude mcp list reported Disabled"
+            verified_at_val = None
+        elif connected:
+            enabled_flag = True
+            handshake_val = "PROTOCOL_OK"
+            evidence_val = "claude mcp list reported Connected"
+            verified_at_val = observed_date
+        else:
+            enabled_flag = True
+            handshake_val = "FAILED"
+            evidence_val = "claude mcp list did not report Connected"
+            verified_at_val = observed_date
         entries.append({
             "auth_kind": None,
-            "enabled": True,
-            "evidence": (
-                "claude mcp list reported Connected"
-                if connected
-                else "claude mcp list did not report Connected"
-            ),
-            "handshake": "PROTOCOL_OK" if connected else "FAILED",
+            "enabled": enabled_flag,
+            "evidence": evidence_val,
+            "handshake": handshake_val,
             "host": "claude-code",
             "identity_hash": _mcp_identity_hash(mcp_type, descriptor),
             "name": name,
             "source": "user_config",
             "type": mcp_type,
-            "verified_at": observed_date,
+            "verified_at": verified_at_val,
         })
     if non_boilerplate == 0 and not saw_empty_notice:
         raise ValueError("unrecognized claude mcp list output (no server rows or empty notice)")
@@ -284,13 +323,30 @@ def parse_codex_mcp_list_json(stdout):
         if not isinstance(mcp_type, str) or mcp_type not in _VALID_MCP_TYPES:
             raise ValueError(f"codex mcp entry[{idx}] invalid transport type")
         if transport.get("url"):
-            url_desc = {"url": _sanitize_mcp_url(str(transport["url"]))}
+            raw_url = str(transport["url"])
+            url_desc = {"url": _sanitize_mcp_url(raw_url)}
+            url_auth_fp = _mcp_url_auth_fingerprint(raw_url)
+            if url_auth_fp:
+                url_desc["url_auth_fp"] = url_auth_fp
             for auth_key in ("bearer_token_env_var", "headers", "http_headers"):
                 if auth_key in transport and transport[auth_key] is not None:
                     raw_auth = json.dumps(transport[auth_key], sort_keys=True, separators=(",", ":"))
                     url_desc[f"{auth_key}_sha256"] = hashlib.sha256(raw_auth.encode("utf-8")).hexdigest()
             id_hash = _mcp_identity_hash(mcp_type, url_desc)
         elif transport.get("command") is not None:
+            raw_cmd = transport.get("command")
+            if not isinstance(raw_cmd, str) or not raw_cmd.strip():
+                raise ValueError(f"codex mcp entry[{idx}] transport.command must be a non-empty string")
+            raw_args = transport.get("args")
+            if raw_args is None:
+                norm_args = []
+            elif isinstance(raw_args, list) and all(isinstance(arg, str) for arg in raw_args):
+                norm_args = list(raw_args)
+            else:
+                raise ValueError(f"codex mcp entry[{idx}] transport.args must be a list of strings")
+            raw_cwd = transport.get("cwd")
+            if raw_cwd is not None and not isinstance(raw_cwd, str):
+                raise ValueError(f"codex mcp entry[{idx}] transport.cwd must be a string")
             env_obj = transport.get("env")
             env_hashes = None
             if env_obj is not None:
@@ -304,11 +360,11 @@ def parse_codex_mcp_list_json(stdout):
             if env_vars is not None and (not isinstance(env_vars, list) or not all(isinstance(v, str) for v in env_vars)):
                 raise ValueError(f"codex mcp entry[{idx}] transport.env_vars must be a list of strings")
             descriptor = {
-                "command": str(transport.get("command")),
-                "args": [str(arg) for arg in (transport.get("args") or ())],
+                "command": raw_cmd,
+                "args": norm_args,
             }
-            if transport.get("cwd") is not None:
-                descriptor["cwd"] = str(transport.get("cwd"))
+            if raw_cwd is not None:
+                descriptor["cwd"] = raw_cwd
             if env_hashes is not None:
                 descriptor["env_hashes"] = env_hashes
             if env_vars is not None:
@@ -403,9 +459,12 @@ def _probe_clis(observed_date, *, runner=None, os_name=None, workspace=None, inc
     run = runner or (lambda exe, args, timeout=10: _run_probe(exe, args, timeout=timeout, workspace=workspace))
     entries = []
     for host, executable, args, role in cli_probe_specs(os_name=os_name, include_utilities=include_utilities):
-        rc, stdout, _ = run(executable, args, timeout=10)
-        if rc == 0 and stdout.strip():
-            version = stdout.strip().splitlines()[0].strip()
+        rc, stdout, stderr = run(executable, args, timeout=10)
+        clean_out = _ANSI_CSI_RE.sub("", stdout or "").strip()
+        clean_err = _ANSI_CSI_RE.sub("", stderr or "").strip()
+        chosen = clean_out or clean_err
+        if rc == 0 and chosen:
+            version = chosen.splitlines()[0].strip()
             status = "OBSERVED"
         else:
             version = None
@@ -469,7 +528,7 @@ def sync_capabilities(root, *, dry_run=True, today=None, runner=None, target="lo
         if rc == 0 and stdout.strip():
             try:
                 probed_by_host[host] = parsers[parser_key](stdout)
-            except (ValueError, json.JSONDecodeError):
+            except (ValueError, TypeError, json.JSONDecodeError):
                 probe_warnings.append(f"{host}: parse error from `{exe} {' '.join(args)}` (INVALID_PROBE_OUTPUT)")
         else:
             probe_warnings.append(f"{host}: probe `{exe} {' '.join(args)}` failed (rc={rc})")
@@ -517,21 +576,59 @@ def sync_capabilities(root, *, dry_run=True, today=None, runner=None, target="lo
     mcp_rel = f"{cfg_dir}/mcp_registry{suffix}"
     cli_rel = f"{cfg_dir}/cli_registry{suffix}"
 
-    diff = {
-        "dry_run": dry_run,
-        "target": target,
-        "written_paths": [] if dry_run else [mcp_rel, cli_rel],
-        "mcp_changes": _mcp_diff(old_mcp["entries"], new_mcp["entries"]),
-        "mcp_totals": mcp_totals,
-        "cli_count": len(cli_entries),
-        "cli_changed": old_cli["entries"] != cli_entries,
-        "probe_warnings": probe_warnings,
-    }
+    if dry_run:
+        return {
+            "dry_run": True,
+            "target": target,
+            "written_paths": [],
+            "mcp_changes": _mcp_diff(old_mcp["entries"], new_mcp["entries"]),
+            "mcp_totals": mcp_totals,
+            "cli_count": len(cli_entries),
+            "cli_changed": old_cli["entries"] != cli_entries,
+            "probe_warnings": probe_warnings,
+        }
 
-    if not dry_run:
-        # Serialize both payloads first, then replace each file atomically (sequential across the 2 files).
+    root_path = Path(root).resolve(strict=True)
+    safe_path(root_path, cfg_dir).mkdir(parents=True, exist_ok=True)
+    lock_rel = f"{cfg_dir}/.sync-capabilities.lock"
+    with _confined_sync_lock(root_path, lock_rel):
+        locked_old_mcp = _read_registry_prefer_local(root_path, "mcp", target=target)
+        locked_old_cli = _read_registry_prefer_local(root_path, "cli", target=target)
+        merged_mcp, mcp_totals = _merge_mcp_entries(locked_old_mcp["entries"], probed_by_host)
+        new_mcp = {
+            "entries": merged_mcp,
+            "entry_coverage": "PARTIAL_OR_CACHED_SNAPSHOT" if probe_warnings else "COMPLETE_LIVE_SNAPSHOT",
+            "inventory_evidence": (
+                f"Synced via workbench_core sync-capabilities on {observed_date} "
+                f"({', '.join(probed_cmds)}); "
+                "existing tool-verified evidence preserved for unchanged enabled servers."
+            ),
+            "schema_version": 2,
+            "totals": mcp_totals,
+        }
+        _validate_mcp_table(new_mcp)
+        if runner is not None and os_name is None and not include_utilities:
+            cli_entries = list(locked_old_cli["entries"])
+            new_cli = {
+                "entries": cli_entries,
+                "entry_coverage": locked_old_cli.get("entry_coverage", "CACHED_UNPROBED_BASELINE"),
+                "inventory_evidence": locked_old_cli.get(
+                    "inventory_evidence", "Preserved cached CLI entries without re-probing"
+                ),
+                "schema_version": 1,
+            }
+            _validate_cli_table(new_cli)
         mcp_payload = json_bytes(new_mcp)
         cli_payload = json_bytes(new_cli)
-        _atomic_write_bytes(safe_path(root, mcp_rel), mcp_payload)
-        _atomic_write_bytes(safe_path(root, cli_rel), cli_payload)
-    return diff
+        _atomic_write_bytes(safe_path(root_path, mcp_rel), mcp_payload)
+        _atomic_write_bytes(safe_path(root_path, cli_rel), cli_payload)
+        return {
+            "dry_run": False,
+            "target": target,
+            "written_paths": [mcp_rel, cli_rel],
+            "mcp_changes": _mcp_diff(locked_old_mcp["entries"], new_mcp["entries"]),
+            "mcp_totals": mcp_totals,
+            "cli_count": len(cli_entries),
+            "cli_changed": locked_old_cli["entries"] != cli_entries,
+            "probe_warnings": probe_warnings,
+        }

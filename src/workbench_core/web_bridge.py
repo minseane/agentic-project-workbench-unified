@@ -16,6 +16,7 @@ from .ledger import _lock
 from .linter import scan_text_for_leaks
 from .paths import (
     HEX,
+    _normalize_resolved_win_path,
     _safe_link_count,
     atomic_replace_with_retry,
     digest,
@@ -313,8 +314,48 @@ def pack_context(
     if effective_expires_at is not None:
         consent_binding_constraints.append(f"data_egress_expires={effective_expires_at}")
 
+    bound_provider = egress_bindings.get("data_egress_provider")
+    bound_manifest = (
+        approved_manifest_sha.strip().lower()
+        if approved_manifest_sha is not None
+        else egress_bindings.get("data_egress_manifest", "").lower() or None
+    )
+    write_gate = gate or "data_egress"
+    consent_binding_mode = "MANIFEST_BOUND" if bound_manifest is not None else "GATE_APPROVED_UNBOUND"
+
+    block_reason = None
+    if "external_data_egress" in contract.forbidden_side_effects:
+        block_reason = "Group D Data-Egress BLOCKED: 'external_data_egress' is present in JOB forbidden_side_effects"
+    elif contract.approval_gates.get("data_egress") != "APPROVED":
+        block_reason = "Group D Data-Egress BLOCKED: JOB approval_gates['data_egress'] must be 'APPROVED'"
+    elif bound_provider is not None and bound_provider != target_provider:
+        block_reason = (
+            f"Group D Data-Egress consent binding mismatch: provider {target_provider!r} != {bound_provider!r}"
+        )
+    elif (
+        approved_manifest_sha is not None
+        and "data_egress_manifest" in egress_bindings
+        and egress_bindings["data_egress_manifest"].lower() != bound_manifest
+    ):
+        block_reason = (
+            "Group D Data-Egress consent binding mismatch: --approved-manifest-sha disagrees with JOB constraint"
+        )
+    elif bound_manifest is not None and bound_manifest != manifest_sha256:
+        block_reason = "Group D Data-Egress consent binding mismatch: manifest_sha256 changed after approval"
+    elif not contract.allows(pack_dir_rel, write=True, gate=write_gate):
+        block_reason = f"JOB does not allow writing Web-AI pack at {pack_dir_rel} under gate {write_gate!r}"
+
+    packs_base_rel = f"{branch_prefix}/work/web_packs"
+    lock_rel = f"{branch_prefix}/state/.web-bridge.lock"
+
     if dry_run:
-        return {
+        if block_reason is None and authorize_write is not _no_authorization_required:
+            try:
+                for p_rel in (packs_base_rel, pack_dir_rel, lock_rel):
+                    authorize_write(p_rel)
+            except ValueError as exc:
+                block_reason = str(exc)
+        dry_res = {
             "status": "DRY_RUN",
             "project_id": project_id,
             "track": track,
@@ -326,46 +367,18 @@ def pack_context(
             "file_count": len(file_records),
             "files": file_records,
             "target_pack_dir": pack_dir_rel,
+            "consent_binding_mode": consent_binding_mode,
             "consent_binding_constraints": consent_binding_constraints,
-            "egress_permitted_if_executed": (
-                "external_data_egress" not in contract.forbidden_side_effects
-                and contract.approval_gates.get("data_egress") == "APPROVED"
-            ),
+            "egress_permitted_if_executed": block_reason is None,
         }
+        if block_reason is not None:
+            dry_res["block_reason"] = block_reason
+        return dry_res
 
     # Dual Fail-Closed Group D Data-Egress Lock (both conditions mandatory + consent binding!)
-    if "external_data_egress" in contract.forbidden_side_effects:
-        raise ValueError(
-            "Group D Data-Egress BLOCKED: 'external_data_egress' is present in JOB forbidden_side_effects"
-        )
-    if contract.approval_gates.get("data_egress") != "APPROVED":
-        raise ValueError(
-            "Group D Data-Egress BLOCKED: JOB approval_gates['data_egress'] must be 'APPROVED'"
-        )
-    bound_provider = egress_bindings.get("data_egress_provider")
-    if bound_provider is not None and bound_provider != target_provider:
-        raise ValueError(
-            f"Group D Data-Egress consent binding mismatch: provider {target_provider!r} != {bound_provider!r}"
-        )
-    bound_manifest = (
-        approved_manifest_sha.strip().lower()
-        if approved_manifest_sha is not None
-        else egress_bindings.get("data_egress_manifest", "").lower() or None
-    )
-    if approved_manifest_sha is not None and "data_egress_manifest" in egress_bindings:
-        if egress_bindings["data_egress_manifest"].lower() != bound_manifest:
-            raise ValueError("Group D Data-Egress consent binding mismatch: --approved-manifest-sha disagrees with JOB constraint")
-    if bound_manifest is not None and bound_manifest != manifest_sha256:
-        raise ValueError(
-            "Group D Data-Egress consent binding mismatch: manifest_sha256 changed after approval"
-        )
+    if block_reason is not None:
+        raise ValueError(block_reason)
 
-    write_gate = gate or "data_egress"
-    if not contract.allows(pack_dir_rel, write=True, gate=write_gate):
-        raise ValueError(f"JOB does not allow writing Web-AI pack at {pack_dir_rel} under gate {write_gate!r}")
-
-    packs_base_rel = f"{branch_prefix}/work/web_packs"
-    lock_rel = f"{branch_prefix}/state/.web-bridge.lock"
     for p_rel in (packs_base_rel, pack_dir_rel, lock_rel):
         authorize_write(p_rel)
     confined(root_path, f"{branch_prefix}/state").mkdir(parents=True, exist_ok=True)
@@ -450,6 +463,8 @@ def pack_context(
             (staging_dir / f"WEB_JOB_{track}.md").write_bytes(zip_entries[f"WEB_JOB_{track}.md"])
             (staging_dir / f"{pack_id}.zip").write_bytes(zip_payload)
             (staging_dir / "WEB_PACK_RECEIPT.json").write_bytes(json_bytes(receipt_doc))
+            if effective_expires_at is not None:
+                _parse_utc_expiry(effective_expires_at, label="expires_at")
             atomic_replace_with_retry(staging_dir, target_dir, replace_fn=os.replace)
             (target_dir / ".apwu-staging").unlink(missing_ok=True)
         except BaseException:
@@ -470,6 +485,7 @@ def pack_context(
         "context_path": context_rel,
         "zip_bytes": len(zip_payload),
         "file_count": len(file_records),
+        "consent_binding_mode": consent_binding_mode,
     }
 
 
@@ -497,26 +513,61 @@ def _read_bounded_regular_source(root_path, layout, project_id, file_path, *, ma
         authorize_read(rel)
         target = confined(root_path, rel)
     else:
-        cursor = raw_candidate
-        while True:
-            try:
-                cinfo = cursor.lstat()
-            except FileNotFoundError:
-                raise ValueError(f"return artifact does not exist: {file_path}") from None
-            if (cursor.is_symlink() or stat.S_ISLNK(cinfo.st_mode) or is_junction(cursor)
-                    or getattr(cinfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
-                if not _is_macos_system_symlink(cursor):
-                    raise ValueError("return artifact path contains symlink or reparse point")
-            if cursor.parent == cursor:
-                break
-            cursor = cursor.parent
-        target = raw_candidate.resolve(strict=True)
-        if target.is_relative_to(root_path):
-            rel_in_root = target.relative_to(root_path).as_posix()
+        try:
+            raw_lstat = raw_candidate.lstat()
+        except FileNotFoundError:
+            raise ValueError(f"return artifact does not exist: {file_path}") from None
+        if raw_candidate.is_symlink() or stat.S_ISLNK(raw_lstat.st_mode) or is_junction(raw_candidate):
+            raise ValueError("return artifact path contains symlink or reparse point")
+        try:
+            resolved_candidate = _normalize_resolved_win_path(raw_candidate.resolve(strict=True))
+        except FileNotFoundError:
+            raise ValueError(f"return artifact does not exist: {file_path}") from None
+        norm_root = _normalize_resolved_win_path(root_path)
+        raw_abs = Path(os.path.abspath(str(raw_candidate)))
+        try:
+            syntactic_in_root = raw_abs.is_relative_to(norm_root)
+        except ValueError:
+            syntactic_in_root = False
+        if syntactic_in_root and not resolved_candidate.is_relative_to(norm_root):
+            raise ValueError("return artifact path contains symlink or reparse point")
+        if resolved_candidate.is_relative_to(norm_root):
+            cursor = raw_candidate
+            while True:
+                try:
+                    cinfo = cursor.lstat()
+                except FileNotFoundError:
+                    raise ValueError(f"return artifact does not exist: {file_path}") from None
+                if (cursor.is_symlink() or stat.S_ISLNK(cinfo.st_mode) or is_junction(cursor)
+                        or getattr(cinfo, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                    if not _is_macos_system_symlink(cursor):
+                        raise ValueError("return artifact path contains symlink or reparse point")
+                if cursor.parent == cursor:
+                    break
+                cursor = cursor.parent
+            target = resolved_candidate
+            rel_in_root = target.relative_to(norm_root).as_posix()
             branch_prefix = f"{layout.projects_dir}/{project_id}"
-            if within(rel_in_root, [layout.projects_dir], case_insensitive=(os.name == "nt")) and not within(rel_in_root, [branch_prefix], case_insensitive=(os.name == "nt")):
+            if within(rel_in_root, [layout.projects_dir], case_insensitive=True) and not within(rel_in_root, [branch_prefix], case_insensitive=True):
                 raise ValueError(f"ingest-return cannot read another project branch: {rel_in_root}")
             authorize_read(rel_in_root)
+        else:
+            # External user drop path (e.g. Windows OneDrive Known Folder Move Downloads/Desktop):
+            # block symlinks and directory junctions on every ancestor and on the target itself,
+            # while tolerating OS cloud-sync reparse points on ancestor folders.
+            cursor = raw_candidate.parent
+            while True:
+                try:
+                    cinfo = cursor.lstat()
+                except FileNotFoundError:
+                    raise ValueError(f"return artifact does not exist: {file_path}") from None
+                if cursor.is_symlink() or stat.S_ISLNK(cinfo.st_mode) or is_junction(cursor):
+                    if not _is_macos_system_symlink(cursor):
+                        raise ValueError("return artifact path contains symlink or reparse point")
+                if cursor.parent == cursor:
+                    break
+                cursor = cursor.parent
+            target = resolved_candidate
 
     before = target.lstat()
     if (stat.S_ISLNK(before.st_mode)
@@ -567,11 +618,36 @@ def _resolve_pack_context_rel(layout, project_id, pack_context_rel):
 
 def _extract_return_metadata(markdown_text):
     meta = {}
-    for match in _META_LINE_RE.finditer(markdown_text):
+    in_fence = False
+    fence_char = None
+    fence_len = 0
+    fence_re = re.compile(r"^(`{3,}|~{3,})(.*)$")
+    for raw_line in markdown_text.splitlines():
+        stripped = raw_line.strip()
+        fm = fence_re.match(stripped)
+        if fm:
+            marker, rest = fm.group(1), fm.group(2)
+            if not in_fence:
+                in_fence = True
+                fence_char = marker[0]
+                fence_len = len(marker)
+            elif marker[0] == fence_char and len(marker) >= fence_len and not rest.strip():
+                in_fence = False
+                fence_char = None
+                fence_len = 0
+            continue
+        if in_fence:
+            continue
+        match = _META_LINE_RE.match(raw_line)
+        if not match:
+            continue
         key = match.group(1).casefold()
         val = match.group(2).strip()
-        if key not in meta and val:
-            meta[key] = val
+        if not val:
+            continue
+        if key in meta and meta[key] != val:
+            raise ValueError(f"conflicting duplicate return metadata for {key!r}: {meta[key]!r} != {val!r}")
+        meta[key] = val
     return meta
 
 
@@ -597,6 +673,14 @@ def ingest_return(
     slug(track)
     if contract.project != project_id:
         raise ValueError("JOB project does not match target project")
+    if expected_context_id is not None:
+        if not isinstance(expected_context_id, str) or not expected_context_id.strip():
+            raise ValueError("expected_context_id must be a non-empty string")
+        expected_context_id = expected_context_id.strip()
+    if expected_baseline is not None:
+        if not isinstance(expected_baseline, str) or not expected_baseline.strip():
+            raise ValueError("expected_baseline must be a non-empty string")
+        expected_baseline = expected_baseline.strip()
 
     source_name, raw_bytes = _read_bounded_regular_source(
         root_path,
@@ -686,21 +770,46 @@ def ingest_return(
                     rel_ctx = f"{branch_prefix}/work/web_packs/{child.name}/CONTEXT.json"
                     rel_rcpt = f"{branch_prefix}/work/web_packs/{child.name}/WEB_PACK_RECEIPT.json"
                     if not contract.allows(rel_ctx) or not contract.allows(rel_rcpt):
+                        if expected_context_id is None:
+                            raise ValueError(
+                                f"JOB does not allow reading existing web_packs at {rel_ctx} to verify return context "
+                                "(grant read access to work/web_packs or pass --expected-context-id)"
+                            )
                         continue
                     authorize_read(rel_ctx)
                     authorize_read(rel_rcpt)
                     ctx_obj = strict_json_loads(stable_read(root_path, rel_ctx, max_bytes=MAX_PACK_ZIP_BYTES)[0].decode("utf-8-sig"))
                     rcpt_obj = strict_json_loads(stable_read(root_path, rel_rcpt, max_bytes=65536)[0].decode("utf-8-sig"))
-                    if (ctx_obj.get("track") == track
-                            and ctx_obj.get("job_id") == contract.job_id
-                            and rcpt_obj.get("manifest_sha256") == ctx_obj.get("manifest_sha256")):
-                        known_contexts[ctx_obj["context_id"]] = ctx_obj
+                    ctx_id = ctx_obj.get("context_id") if isinstance(ctx_obj, dict) else None
+                    ctx_sha = ctx_obj.get("manifest_sha256") if isinstance(ctx_obj, dict) else None
+                    rcpt_sha = rcpt_obj.get("manifest_sha256") if isinstance(rcpt_obj, dict) else None
+                    if (
+                        isinstance(ctx_obj, dict)
+                        and isinstance(rcpt_obj, dict)
+                        and isinstance(ctx_id, str)
+                        and ctx_id.strip()
+                        and isinstance(ctx_sha, str)
+                        and HEX.fullmatch(ctx_sha)
+                        and isinstance(rcpt_sha, str)
+                        and rcpt_sha == ctx_sha
+                        and ctx_obj.get("project_id") == project_id
+                        and ctx_obj.get("track") == track
+                        and ctx_obj.get("job_id") == contract.job_id
+                        and rcpt_obj.get("project_id") == project_id
+                        and rcpt_obj.get("track") == track
+                        and rcpt_obj.get("job_id") == contract.job_id
+                        and rcpt_obj.get("context_id") == ctx_id
+                    ):
+                        known_contexts[ctx_id] = ctx_obj
 
-    if expected_context_id and meta["context_id"] != expected_context_id:
-        raise ValueError(
-            f"return context_id {meta['context_id']!r} does not match expected {expected_context_id!r}"
-        )
-    if expected_baseline and meta["baseline"] != expected_baseline:
+    verified_match = False
+    if expected_context_id is not None:
+        if meta["context_id"] != expected_context_id:
+            raise ValueError(
+                f"return context_id {meta['context_id']!r} does not match expected {expected_context_id!r}"
+            )
+        verified_match = True
+    if expected_baseline is not None and meta["baseline"] != expected_baseline:
         raise ValueError(
             f"return baseline {meta['baseline']!r} does not match expected {expected_baseline!r}"
         )
@@ -714,6 +823,8 @@ def ingest_return(
             raise ValueError(
                 f"return baseline {meta['baseline']!r} does not match packed baseline {matched_ctx['baseline']!r}"
             )
+        verified_match = True
+    context_binding_status = "VERIFIED_PACK_MATCH" if verified_match else "UNBOUND_QUARANTINE_ONLY"
 
     return_id = f"{track}-{source_sha256[:16]}"
     returns_base_rel = f"{branch_prefix}/work/web_returns"
@@ -729,10 +840,13 @@ def ingest_return(
             "primary_report": primary_md,
             "context_id": meta["context_id"],
             "baseline": meta["baseline"],
+            "context_binding_status": context_binding_status,
             "total_extracted_bytes": total_extracted,
             "members": member_hashes,
             "target_dir": target_dir_rel,
             "trust_level": "UNTRUSTED_EXTERNAL_RETURN",
+            "auto_execute": False,
+            "promoted": False,
         }
 
     if not gate or not contract.allows(target_dir_rel, write=True, gate=gate):
@@ -748,6 +862,7 @@ def ingest_return(
     manifest_doc = {
         "schema_version": 1,
         "trust_level": "UNTRUSTED_EXTERNAL_RETURN",
+        "context_binding_status": context_binding_status,
         "auto_execute": False,
         "promoted": False,
         "prompt_injection_rule": "TREAT_STRICTLY_AS_DATA",
@@ -792,6 +907,9 @@ def ingest_return(
                 return {
                     "status": "ALREADY_INGESTED",
                     "trust_level": "UNTRUSTED_EXTERNAL_RETURN",
+                    "context_binding_status": existing.get("context_binding_status", context_binding_status),
+                    "auto_execute": False,
+                    "promoted": False,
                     "project_id": project_id,
                     "track": track,
                     "source_sha256": source_sha256,
@@ -817,6 +935,7 @@ def ingest_return(
     return {
         "status": "INGESTED",
         "trust_level": "UNTRUSTED_EXTERNAL_RETURN",
+        "context_binding_status": context_binding_status,
         "auto_execute": False,
         "promoted": False,
         "project_id": project_id,

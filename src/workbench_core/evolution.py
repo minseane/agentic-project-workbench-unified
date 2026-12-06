@@ -1,5 +1,5 @@
 """Opt-out Living Evolution Radar: zero-network status, dual watermarks, and bounded decision ledger."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -169,6 +169,9 @@ def validate_evolution_state_data(data):
         raise ValueError("evolution_state.local.json must be a JSON object")
     if type(data.get("schema_version")) is not int or data["schema_version"] != 1:
         raise ValueError("evolution_state.local.json schema_version must be 1")
+    top_seq = data.get("watermark_seq")
+    if top_seq is not None and (type(top_seq) is not int or top_seq < 0):
+        raise ValueError("invalid evolution_state watermark_seq")
     workspaces = data.get("workspaces")
     if not isinstance(workspaces, dict):
         raise ValueError("evolution_state.local.json workspaces must be an object")
@@ -187,6 +190,9 @@ def validate_evolution_state_data(data):
         files_map = entry.get("files")
         if files_map is not None and not isinstance(files_map, dict):
             raise ValueError(f"invalid files map for {pid!r}")
+        wm_seq = entry.get("watermark_cycle_seq")
+        if wm_seq is not None and (type(wm_seq) is not int or wm_seq < 0):
+            raise ValueError(f"invalid watermark_cycle_seq for {pid!r}")
     return data
 
 
@@ -1140,22 +1146,36 @@ def _project_ledger_markdown(ledger_data, ledger_sha):
             break
         newly_archived.append(active_adopted.pop(0))
 
-    # Hard ceiling guarantee: if DEFERRED/DECLINED alone exceed 150 lines, cap rendered rows
-    # while keeping 100% of DECLINED records active in DECISION_LEDGER.json.
-    body = _render_ledger_body(
-        declined,
-        deferred,
-        active_adopted,
-        cycle_seq=cycle_seq,
-        archived_count=len(archived) + len(newly_archived),
-    )
-    body_lines = body.splitlines()
-    if len(body_lines) + 1 > MAX_LEDGER_LINES:
-        omitted = (len(body_lines) + 1) - MAX_LEDGER_LINES + 1
-        body_lines = body_lines[: MAX_LEDGER_LINES - 2] + [
-            f"> ... ({omitted} additional rows retained in `DECISION_LEDGER.json` to preserve <= {MAX_LEDGER_LINES}L cap)"
-        ]
-        body = "\n".join(body_lines) + "\n"
+    # Hard ceiling guarantee: if DEFERRED/DECLINED alone exceed 150 lines, drop complete tail rows
+    # (DEFERRED first, then oldest DECLINED) before rendering so tables are never sliced mid-row,
+    # while keeping 100% of records active in DECISION_LEDGER.json.
+    rendered_declined = list(declined)
+    rendered_deferred = list(deferred)
+    omitted_rows = 0
+    while True:
+        body = _render_ledger_body(
+            rendered_declined,
+            rendered_deferred,
+            active_adopted,
+            cycle_seq=cycle_seq,
+            archived_count=len(archived) + len(newly_archived),
+        )
+        note_lines = 1 if omitted_rows else 0
+        if len(body.splitlines()) + 1 + note_lines <= MAX_LEDGER_LINES:
+            break
+        if rendered_deferred:
+            rendered_deferred.pop()
+            omitted_rows += 1
+        elif rendered_declined:
+            rendered_declined.pop()
+            omitted_rows += 1
+        else:
+            break
+    if omitted_rows:
+        body += (
+            f"> ... ({omitted_rows} additional rows retained in `DECISION_LEDGER.json` "
+            f"to preserve <= {MAX_LEDGER_LINES}L cap)\n"
+        )
 
     body_sha = digest(body.encode("utf-8"))
     header = f"# GENERATED FROM DECISION_LEDGER.json sha256={ledger_sha} body_sha256={body_sha}\n"
@@ -1227,7 +1247,7 @@ def _decisions_fingerprint(normalized_entries):
     return digest(json_bytes(canonical))
 
 
-def _find_existing_run_snapshot(root_path, evo_rel, clean_run_id, expected_dec_sha):
+def _find_existing_run_snapshot(root_path, evo_rel, clean_run_id, expected_dec_sha, *, expected_cycle=None):
     runs_dir = safe_path(root_path, f"{evo_rel}/runs")
     if not runs_dir.is_dir() or runs_dir.is_symlink() or is_junction(runs_dir):
         return None
@@ -1243,6 +1263,19 @@ def _find_existing_run_snapshot(root_path, evo_rel, clean_run_id, expected_dec_s
     text = raw_bytes.decode("utf-8-sig", errors="replace")
     if f"<!-- decisions_sha256={expected_dec_sha} -->" not in text:
         raise ValueError(f"existing uncommitted snapshot for run_id {clean_run_id!r} has different decisions fingerprint")
+    if f"<!-- snapshot_complete_sha256={expected_dec_sha} -->" not in text:
+        raise ValueError(
+            f"incomplete or truncated snapshot for run_id {clean_run_id!r} at {cand_rel}; "
+            "inspect and move aside before retrying"
+        )
+    if expected_cycle is not None:
+        cm = re.search(r"^- \*\*Cycle Sequence:\*\* `(\d+)`$", text, re.MULTILINE)
+        if cm is None or int(cm.group(1)) != expected_cycle:
+            found_cycle = cm.group(1) if cm is not None else "unknown"
+            raise ValueError(
+                f"existing uncommitted snapshot for run_id {clean_run_id!r} at {cand_rel} has "
+                f"Cycle Sequence {found_cycle}, expected {expected_cycle}"
+            )
     return cand_rel
 
 
@@ -1298,6 +1331,15 @@ def _plan_watermark_updates(root_path, layout, *, scoped_projects, diff_report, 
             if row.get("status") == "ERROR" or not isinstance(row.get("next_watermark"), dict):
                 continue
             planned[pid] = row["next_watermark"]
+    if planned:
+        preview_ws = dict(ws_state)
+        for pid, wm in planned.items():
+            preview_ws[pid] = {
+                **wm,
+                "last_scan_at": "2026-01-01T00:00:00Z",
+                "watermark_cycle_seq": 1,
+            }
+        validate_evolution_state_data({"schema_version": 1, "workspaces": preview_ws})
     return planned
 
 
@@ -1339,20 +1381,30 @@ def evolution_record(
     snapshot_rel = f"{evo_rel}/runs/{ts_compact}_{clean_run_id}.md"
     state_rel = f"{layout.config_dir}/{EVOLUTION_STATE_NAME}"
     prefs_rel = f"{layout.config_dir}/{USER_PREFERENCES_NAME}"
-    lock_rel = f"{layout.config_dir}/{EVOLUTION_LOCK_NAME}" if advance_watermarks else f"{evo_rel}/{EVOLUTION_LOCK_NAME}"
+    ledger_lock_rel = f"{evo_rel}/{EVOLUTION_LOCK_NAME}"
+    config_lock_rel = f"{layout.config_dir}/{EVOLUTION_LOCK_NAME}"
 
-    write_checks = [evo_rel, json_rel, md_rel, archive_rel, snapshot_rel, lock_rel]
+    write_checks = [evo_rel, json_rel, md_rel, archive_rel, snapshot_rel, ledger_lock_rel]
     if advance_watermarks:
         write_checks.extend([state_rel, prefs_rel])
+        if config_lock_rel != ledger_lock_rel:
+            write_checks.append(config_lock_rel)
     for rel_check in write_checks:
         safe_path(root_path, rel_check)
         if authorize_write is not None:
             authorize_write(rel_check)
 
-    lock_path = safe_path(root_path, lock_rel)
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    ledger_lock_path = safe_path(root_path, ledger_lock_rel)
+    ledger_lock_path.parent.mkdir(parents=True, exist_ok=True)
+    if advance_watermarks and config_lock_rel != ledger_lock_rel:
+        config_lock_path = safe_path(root_path, config_lock_rel)
+        config_lock_path.parent.mkdir(parents=True, exist_ok=True)
+        outer_lock_ctx = file_lock(config_lock_path)
+    else:
+        outer_lock_ctx = nullcontext()
 
-    with file_lock(lock_path):
+    # Fixed lock order: config lock (when advancing watermarks) -> ledger lock.
+    with outer_lock_ctx, file_lock(ledger_lock_path):
         # Pre-flight projection guard BEFORE writing anything on disk.
         _verify_existing_projection_guard(root_path, md_rel, force_projection=force_projection)
 
@@ -1364,12 +1416,16 @@ def evolution_record(
         ]
         dec_sha = _decisions_fingerprint(probe_normalized)
 
-        if clean_run_id in recorded_runs:
+        is_replay = clean_run_id in recorded_runs
+        if is_replay:
             prev_rec = recorded_runs[clean_run_id]
             if not isinstance(prev_rec, dict) or prev_rec.get("decisions_sha256") != dec_sha:
                 raise ValueError(f"run_id {clean_run_id!r} was already recorded with different decisions")
-            # Idempotent retry after JSON commit: finish projections and saved watermarks without incrementing cycle_seq.
+            # Idempotent retry after JSON commit: finish projections and non-superseded watermarks without incrementing cycle_seq.
             next_cycle = ledger["cycle_seq"]
+            run_cycle = prev_rec.get("cycle_seq") if type(prev_rec.get("cycle_seq")) is int else next_cycle
+            run_wm_seq = prev_rec.get("watermark_seq") if type(prev_rec.get("watermark_seq")) is int else run_cycle
+            replay_recorded_at = prev_rec.get("recorded_at") if isinstance(prev_rec.get("recorded_at"), str) else now_iso
             final_ledger = ledger
             ledger_bytes = json_bytes(final_ledger)
             ledger_sha = digest(ledger_bytes)
@@ -1402,6 +1458,22 @@ def evolution_record(
             )
 
             next_cycle = ledger["cycle_seq"] + 1
+            run_cycle = next_cycle
+            if advance_watermarks:
+                cur_state = _load_evolution_state(root_path, layout)
+                cur_top = cur_state.get("watermark_seq", 0) if type(cur_state.get("watermark_seq")) is int else 0
+                cur_ws_max = max(
+                    (
+                        e.get("watermark_cycle_seq", 0)
+                        for e in cur_state.get("workspaces", {}).values()
+                        if isinstance(e, dict) and type(e.get("watermark_cycle_seq")) is int
+                    ),
+                    default=0,
+                )
+                run_wm_seq = max(max(cur_top, cur_ws_max) + 1, next_cycle)
+            else:
+                run_wm_seq = next_cycle
+            replay_recorded_at = now_iso
             normalized = [
                 _normalize_decision_entry(item, cycle_seq=next_cycle, run_id=clean_run_id, timestamp=now_iso)
                 for item in decisions
@@ -1429,7 +1501,9 @@ def evolution_record(
                 final_entries = merged_entries
                 final_archived = list(ledger.get("archived_adopted", []))
 
-            existing_snap = _find_existing_run_snapshot(root_path, evo_rel, clean_run_id, dec_sha)
+            existing_snap = _find_existing_run_snapshot(
+                root_path, evo_rel, clean_run_id, dec_sha, expected_cycle=next_cycle
+            )
             if existing_snap is not None:
                 snapshot_rel = existing_snap
                 if authorize_write is not None:
@@ -1457,17 +1531,36 @@ def evolution_record(
                         )
                 else:
                     snap_lines.append("| _none_ | - | - | - |")
+                snap_lines.append(f"<!-- snapshot_complete_sha256={dec_sha} -->")
                 snap_bytes = ("\n".join(snap_lines) + "\n").encode("utf-8")
                 snap_target = safe_path(root_path, snapshot_rel)
                 snap_target.parent.mkdir(parents=True, exist_ok=True)
                 safe_path(root_path, snapshot_rel)
-                with snap_target.open("xb") as stream:
-                    stream.write(snap_bytes)
-                    stream.flush()
-                    os.fsync(stream.fileno())
+                if snap_target.exists() or snap_target.is_symlink():
+                    raise FileExistsError(f"snapshot already exists: {snapshot_rel}")
+                fd, tmp_snap_name = tempfile.mkstemp(
+                    dir=snap_target.parent,
+                    prefix=f".{snap_target.name}.",
+                    suffix=".tmp",
+                )
+                tmp_snap = Path(tmp_snap_name)
+                try:
+                    with os.fdopen(fd, "wb") as stream:
+                        stream.write(snap_bytes)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    if os.name == "nt":
+                        atomic_replace_with_retry(tmp_snap, snap_target, replace_fn=os.rename)
+                    else:
+                        os.link(tmp_snap, snap_target)
+                        tmp_snap.unlink()
+                except BaseException:
+                    tmp_snap.unlink(missing_ok=True)
+                    raise
 
             recorded_runs[clean_run_id] = {
                 "cycle_seq": next_cycle,
+                "watermark_seq": run_wm_seq,
                 "decisions_sha256": dec_sha,
                 "snapshot_path": snapshot_rel,
                 "recorded_at": now_iso,
@@ -1491,26 +1584,47 @@ def evolution_record(
                 _atomic_write_bytes(root_path, archive_rel, _render_adopted_archive_md(final_archived).encode("utf-8"))
             _atomic_write_bytes(root_path, md_rel, md_bytes)
 
-        # STEP 3 (LAST): Advance Watermarks + last_scan_at so any crash in Steps 1-2 preserves deltas.
+        # STEP 3 (LAST): Advance Watermarks + last_scan_at monotonically so any crash in Steps 1-2
+        # preserves deltas while replaying an older superseded run never regresses newer watermarks.
         watermarks_updated = 0
         if advance_watermarks:
             state = _load_evolution_state(root_path, layout)
             ws_state = dict(state.get("workspaces", {}))
+            cur_top_seq = state.get("watermark_seq", 0) if type(state.get("watermark_seq")) is int else 0
             for pid, target_wm in planned_watermarks.items():
+                prev_ws = ws_state.get(pid) if isinstance(ws_state.get(pid), dict) else {}
+                prev_seq = (
+                    prev_ws.get("watermark_cycle_seq", 0)
+                    if type(prev_ws.get("watermark_cycle_seq")) is int
+                    else 0
+                )
+                if run_wm_seq < prev_seq:
+                    continue
                 ws_state[pid] = {
                     **target_wm,
-                    "last_scan_at": now_iso,
+                    "last_scan_at": replay_recorded_at if is_replay else now_iso,
+                    "watermark_cycle_seq": run_wm_seq,
                 }
                 watermarks_updated += 1
-            new_state = {"schema_version": 1, "workspaces": ws_state}
-            validate_evolution_state_data(new_state)
-            _atomic_write_bytes(root_path, state_rel, json_bytes(new_state))
+            if watermarks_updated > 0 or not is_replay:
+                new_state = {
+                    "schema_version": 1,
+                    "watermark_seq": max(cur_top_seq, run_wm_seq),
+                    "workspaces": ws_state,
+                }
+                validate_evolution_state_data(new_state)
+                _atomic_write_bytes(root_path, state_rel, json_bytes(new_state))
 
             prefs, _ = load_user_preferences(root_path, layout=layout, portable=False)
-            prefs["evolution_radar"]["last_scan_at"] = now_iso
-            prefs["evolution_radar"]["snooze_until"] = None
-            validate_user_preferences_data(prefs)
-            _atomic_write_bytes(root_path, prefs_rel, json_bytes(prefs))
+            if not is_replay:
+                prefs["evolution_radar"]["last_scan_at"] = now_iso
+                prefs["evolution_radar"]["snooze_until"] = None
+                validate_user_preferences_data(prefs)
+                _atomic_write_bytes(root_path, prefs_rel, json_bytes(prefs))
+            elif prefs["evolution_radar"].get("last_scan_at") is None:
+                prefs["evolution_radar"]["last_scan_at"] = replay_recorded_at
+                validate_user_preferences_data(prefs)
+                _atomic_write_bytes(root_path, prefs_rel, json_bytes(prefs))
 
     return {
         "status": "RECORDED",

@@ -21,7 +21,7 @@
 
 ## 1. Stage 1 — Step 0 Triage, Discover & Propose (`0` Disk Writes Before Gate 1)
 
-### 1.1 Step 0 Pre-Intake Triage (`0` Writes, `0` Subprocesses) & 4 Entry Classes
+### 1.1 Step 0 Pre-Intake Triage (`0` Writes, `0` Subprocesses) & 5 Entry Classes
 Before running any probe or bootstrap, classify the request:
 - **How-to / Q&A:** Answer plainly (`[INFO & GUIDANCE]`, `0` writes, not counted as a Wave).
 - **`NEW_PROJECT`:** Greenfield project -> collect user intake -> Stage 1 Tool Discovery -> **Onboarding Gate 1** -> Stage 2 `project create --bootstrap --approve-gate1`.
@@ -57,7 +57,7 @@ Collect **per-project minimum intake** (`1` + `2` + `3` + `4a`) cleanly on first
 Run **Stage 1 `Tool Discovery`** only **after** the user provides the initial intake items, keeping 4 operational classes separate:
 1. **Pure file-read cached local inventory (`0` subprocesses / `0` network):** Read tracked/local `config/*.json` + `config/*.local.json` snapshots.
 2. **Local read-only CLI checks (`0` APWU file writes):** Run `doctor` and `sync-capabilities --dry-run --include-utilities` (skip in strict no-subprocess/offline environments).
-3. **Public online lookup & Non-ADE Domain Tools (optional, read-only):** Discover workflow-matched Non-ADE domain apps/tools (`DOCUMENTED_FIT -> INSTALLED_LOCALLY -> SMOKE_TESTED_ON_SAMPLE`) and skills/CLIs; prefer thin CLI + `SKILL.md` over heavy MCP tool schemas where shell works; skip when offline.
+3. **Public online lookup & Non-ADE Domain Tools (optional, read-only):** Discover workflow-matched Non-ADE domain apps/tools (`DOCUMENTED_FIT -> INSTALLED_LOCALLY -> SMOKE_TESTED_ON_SAMPLE`) and skills/CLIs; prefer thin CLI + `SKILL.md` over heavy MCP tool schemas where shell works; skip when offline. (**Zero-Orphan MCP-Skill Rule:** Public Starter ships `0` pre-bundled `mcp:*` skills; optional MCPs such as `basic-memory`, `context7`, `serena`, `playwright`, `chrome-devtools`, `markitdown`, `github`, `firecrawl`, and Google Workspace are proposed here via `presets/INDEX.md`, and any MCP-coupled skill is installed/synced only after the user opts into that MCP.)
 4. **Cloud Data-Egress (strictly behind Gate 1 Group `D`):** Present Opt-in tradeoffs for **`NotebookLM CLI` (`nlm`)** (large docs/books/reports) and **Big-3 Web-AI bridges** (`chatgpt_web`, `claude_web`, `gemini_web` via `pack-context`) paired with the **mandatory Group `D` Cloud `Data-Egress Gate`**.
 
 Before requesting **Gate 1**, summarize and confirm groups `A–D` (using `docs/execution-rhythm.md` for `Session/Wave/Stop`, 5-Axis Sizing, `Quick/Fast/Full`, `Feasibility Probe`, `KV-Cache`, and `Tried & Failed Guard`):

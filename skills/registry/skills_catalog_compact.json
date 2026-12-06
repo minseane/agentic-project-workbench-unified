@@ -1,12 +1,12 @@
 {
   "counts": {
-    "active": 95,
+    "active": 86,
     "candidate": 0,
-    "canonical": 95,
+    "canonical": 86,
     "cold_archive": 0,
     "core": 3,
     "no_route": 0,
-    "third_party": 92
+    "third_party": 83
   },
   "full_index_path": "skills/registry/skills_index.json",
   "schema_version": 1,
@@ -66,62 +66,6 @@
       "path": "skills/third-party/gstack/autoplan/SKILL.md",
       "summary": "Auto-review pipeline — runs the CEO, design, eng and DX reviews in order (lean run: one reviewer), auto-deciding",
       "upstream": "gstack"
-    },
-    {
-      "id": "bm-checkpoint",
-      "license": "AGPL-3.0",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-checkpoint/SKILL.md",
-      "summary": "Create an immutable Codex handoff in Basic Memory and return an exact bm-orient resume command.",
-      "upstream": "basic-memory"
-    },
-    {
-      "id": "bm-decide",
-      "license": "AGPL-3.0",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-decide/SKILL.md",
-      "summary": "Capture a durable engineering decision in Basic Memory with rationale, alternatives, consequences, and affected work.",
-      "upstream": "basic-memory"
-    },
-    {
-      "id": "bm-orient",
-      "license": "AGPL-3.0",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-orient/SKILL.md",
-      "summary": "Resume from an exact Basic Memory checkpoint or orient Codex from current graph and repository evidence.",
-      "upstream": "basic-memory"
-    },
-    {
-      "id": "bm-remember",
-      "license": "AGPL-3.0",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-remember/SKILL.md",
-      "summary": "Quickly save a small fact, reminder, or user preference into Basic Memory from Codex without turning it into a full decision or checkpoint.",
-      "upstream": "basic-memory"
-    },
-    {
-      "id": "bm-setup",
-      "license": "AGPL-3.0",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-setup/SKILL.md",
-      "summary": "Set up Basic Memory for Codex at user or project level by mapping a Basic Memory project and seeding schemas.",
-      "upstream": "basic-memory"
-    },
-    {
-      "id": "bm-status",
-      "license": "AGPL-3.0",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-status/SKILL.md",
-      "summary": "Report the Basic Memory for Codex configuration, reachability, hook expectations, recent Codex checkpoints, and active tasks.",
-      "upstream": "basic-memory"
-    },
-    {
-      "id": "bm-writing",
-      "license": "AGPL-3.0",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-writing/SKILL.md",
-      "summary": "Apply the user-customizable writing standard for Basic Memory notes created or substantially revised by Codex",
-      "upstream": "basic-memory"
     },
     {
       "id": "brainstorming",
@@ -226,14 +170,6 @@
       "path": "skills/third-party/tronghieu-agent-skills/deep-reader/SKILL.md",
       "summary": "Read, study, and answer questions about long books and papers without loading the whole text into one context window, keeping page-anchor...",
       "upstream": "tronghieu-agent-skills"
-    },
-    {
-      "id": "deep-research",
-      "license": "MIT",
-      "partition": "third-party",
-      "path": "skills/third-party/everything-claude-code/deep-research/SKILL.md",
-      "summary": "Produce cited research reports from multiple web sources using firecrawl and exa MCP tools — plan sub-questions, search and deep-read sou...",
-      "upstream": "everything-claude-code"
     },
     {
       "id": "design-review",
@@ -541,7 +477,7 @@
     },
     {
       "id": "qa-funnel",
-      "license": "AGPL-3.0",
+      "license": "MIT",
       "partition": "core",
       "path": "skills/core/qa-funnel/SKILL.md",
       "summary": "Execute the 3-tier verification and cross-model QA funnel (deterministic Tier 0 -> surface sweep Tier 1 -> blind deep review Tier 2) with...",
@@ -557,10 +493,10 @@
     },
     {
       "id": "release-hygiene",
-      "license": "AGPL-3.0",
+      "license": "MIT",
       "partition": "core",
       "path": "skills/core/release-hygiene/SKILL.md",
-      "summary": "Prepare clean public releases using the 3-tier release cadence, leak guards, OSS license checks, and batched SemVer changelogs",
+      "summary": "Prepare clean public releases using Epoch-Locked Pragmatic SemVer, leak guards, permissive OSS license checks, and batched changelogs",
       "upstream": "starter-core"
     },
     {
@@ -602,14 +538,6 @@
       "path": "skills/third-party/addyosmani-agent-skills/security-and-hardening/SKILL.md",
       "summary": "Hardens code against vulnerabilities",
       "upstream": "addyosmani-agent-skills"
-    },
-    {
-      "id": "security-audit",
-      "license": "AGPL-3.0",
-      "partition": "third-party",
-      "path": "skills/third-party/tracecat-skills/security-audit/SKILL.md",
-      "summary": "Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons",
-      "upstream": "tracecat-skills"
     },
     {
       "id": "security-review",
@@ -741,7 +669,7 @@
     },
     {
       "id": "workbench-router",
-      "license": "AGPL-3.0",
+      "license": "MIT",
       "partition": "core",
       "path": "skills/core/workbench-router/SKILL.md",
       "summary": "Route a task to minimal verified Workbench skills and verify SHA-256 readback before execution",

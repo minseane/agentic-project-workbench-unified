@@ -7,7 +7,7 @@
 ## 1. Chuẩn Bị Nền Tảng Đích Ngay Từ `W1` (Trước Khi Đóng Gói `W5`)
 
 Đừng đợi code xong mới nghĩ tới chuyện phát hành. Ngay ở **`W1` Discovery / Recon** (`research/00_onboarding_recon.md`), AI phải tự rà yêu cầu thực tế của nền tảng mà sản phẩm sẽ chạy:
-- **GitHub OSS / CLI / Package:** Giấy phép (`AGPL-3.0`/`MIT`/`Apache-2.0`), README hướng người dùng (không dính ghi chú dev nội bộ), hướng dẫn cài đặt & nâng cấp, tag SemVer và tệp `.zip` + `.sha256`.
+- **GitHub OSS / CLI / Package:** Giấy phép (`MIT`/`Apache-2.0`/`BSD` + tuyên bố Output Ownership), README hướng người dùng (không dính ghi chú dev nội bộ), hướng dẫn cài đặt & nâng cấp, tag SemVer và tệp `.zip` + `.sha256`.
 - **Web App / SaaS:** Tên miền, HTTPS, CORS/CSP, phân tách staging/prod, quyền dữ liệu riêng tư (`Group D`), khả năng truy cập (`WCAG`) và tốc độ tải (`LCP`).
 - **Mobile (`Google Play` / `App Store`):** Định dạng gói (`AAB`/`IPA`), khóa ký ứng dụng ngoài Git, khai báo quyền riêng tư, kênh thử nghiệm nội bộ trước khi mở toàn bộ người dùng.
 - **Báo cáo khoa học / Nội bộ doanh nghiệp:** Chuẩn trích dẫn, kiểm chứng nguồn gốc (`claim_audit.csv`), khả năng chạy offline và quy trình vá lỗi hậu phát hành (`W5`).
@@ -18,7 +18,7 @@
 
 1. **Thiết lập thông tin repo (`Settings / About`):**
    - Mô tả ngắn gọn bằng giá trị thật cho người dùng (< 200 ký tự).
-   - Gắn **8–15 Topics (Tags)** chữ thường chính xác theo công nghệ & công cụ hỗ trợ (`ai-agents`, `agentic-workflow`, `python`, `zero-dependencies`, `code-review`, `qa-automation`, `claude-code`, `codex`, `cursor`, `agplv3`).
+   - Gắn **8–15 Topics (Tags)** chữ thường chính xác theo công nghệ & công cụ hỗ trợ (`ai-agents`, `agentic-workflow`, `python`, `zero-dependencies`, `code-review`, `qa-automation`, `claude-code`, `codex`, `cursor`, `mit`).
    - Đảm bảo đủ `LICENSE`, `THIRD_PARTY_LICENSES.md`, `SECURITY.md`, `CONTRIBUTING.md`, `UPGRADE.md`, và `.github/ISSUE_TEMPLATE/`.
 2. **Bảo vệ README cho người đọc GitHub:**
    - `README.md` và `docs/readme.vi.md` viết mạch lạc về nỗi đau giải quyết, quy trình 5 chặng (`PDL-5W`), Quick Start dưới 60 giây, 5 preset sâu, bảng CLI và trao đổi 2 chiều. Tuyệt đối **không** nhồi mã theo dõi nội bộ hay đường dẫn QA/handoff cá nhân vào README.
@@ -27,7 +27,7 @@
    - Đóng gói từ tag sạch để tự động loại bỏ `.git`, `workspaces/` và `*.local.json`:
      ```bash
      git tag -a vX.Y.Z -m "Release vX.Y.Z"
-     git archive --format=zip --prefix=agent-workbench-vX.Y.Z/ -o agent-workbench-vX.Y.Z.zip vX.Y.Z
+     git archive --format=zip --prefix=agentic-project-workbench-unified-vX.Y.Z/ -o agentic-project-workbench-unified-vX.Y.Z.zip vX.Y.Z
      ```
    - Tính mã băm SHA-256 của tệp `.zip` và đính kèm cùng Release Notes dạng `BEFORE -> AFTER` trên GitHub Release.
 
@@ -43,5 +43,5 @@
 
 ### Chiều Ngược: Người Dùng -> Chủ Repo (Báo Lỗi & Đóng Góp `CSE -> PR`)
 - Người dùng ghi nhận lỗi hoặc cải tiến vào `_project/registers/lessons.md`, gửi Issue qua mẫu trong `.github/ISSUE_TEMPLATE/` (kèm output `doctor`, **không** gửi kèm đường dẫn máy cá nhân hay secret).
-- Khi gửi Pull Request: giữ lõi thuần Python chuẩn (`dependencies = []`), kèm ít nhất 1 test tái hiện, giấy phép skill tương thích (`MIT`/`Apache-2.0`/`BSD`/`GPL-3.0`/`AGPL-3.0`), và chạy xanh `python -B wb.py --json verify-core --portable`.
+- Khi gửi Pull Request: giữ lõi thuần Python chuẩn (`dependencies = []`), kèm ít nhất 1 test tái hiện, giấy phép skill permissive tương thích (`MIT`/`Apache-2.0`/`BSD`, `0` phụ thuộc `mcp:*` bắt buộc), và chạy xanh `python -B wb.py --json verify-core --portable`.
 - Ranh giới giữa repo riêng của tác giả và repo Public luôn đi một chiều qua exporter sạch (config runtime Public giữ trung tính `[]` / `{}`), còn bài học từ cộng đồng chỉ được chọn lọc đưa lên lõi khi dùng chung cho `>= 2` loại dự án và không làm phình hệ thống.

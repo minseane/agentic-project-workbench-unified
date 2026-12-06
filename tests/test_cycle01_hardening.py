@@ -94,6 +94,10 @@ class PublicCycle01HardeningTests(unittest.TestCase):
                 "Stage 3 READY: verified setup and initial registers; ready for W1.\n",
                 encoding="utf-8",
             )
+            (root / "workspaces/oss-rec/research/00_onboarding_recon.md").write_text(
+                "# Onboarding Recon — oss-rec\n\n- Baseline: verified\n- Tooling: Python stdlib\n- Layer-2 Contract: locked\n",
+                encoding="utf-8",
+            )
             ready_out, rcode = run_cli("project", "validate", "oss-rec", "--check-ready", "--job", job_rel)
             self.assertEqual(rcode, 0)
             self.assertEqual(ready_out["pdp_check"]["status"], "VERIFIED")
@@ -334,8 +338,8 @@ class PublicCycle01HardeningTests(unittest.TestCase):
                     references=[sample_ref],
                 )
 
-        # Q17: 95/95 exact IDs + negation abstention
-        self.assertEqual(len(idx["canonical"]), 95)
+        # Q17: 86/86 exact IDs + negation abstention
+        self.assertEqual(len(idx["canonical"]), 86)
         for item in idx["canonical"]:
             dec = router.route(idx, item["id"], host="codex")
             self.assertEqual(dec["status"], "SELECTED", item["id"])

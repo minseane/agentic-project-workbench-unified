@@ -1,7 +1,7 @@
 ---
 name: qa-funnel
 description: Execute the 3-tier verification and cross-model QA funnel (deterministic Tier 0 -> surface sweep Tier 1 -> blind deep review Tier 2) with honest provenance tracking. Use before shipping major changes, releases, or security-sensitive PRs.
-license: AGPL-3.0
+license: MIT
 ---
 
 # QA Funnel

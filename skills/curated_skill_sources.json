@@ -28,7 +28,7 @@
       "ref": "main",
       "license": "MIT",
       "vendored": true,
-      "notes": "21 harness, regression, security, git, and Python skills vendored under skills/third-party/everything-claude-code/ (includes security-review).",
+      "notes": "20 harness, regression, security, git, and Python skills vendored under skills/third-party/everything-claude-code/ (includes security-review; omits deep-research which requires optional mcp:firecrawl under the Zero-Orphan MCP-Skill Rule).",
       "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53"
     },
     {
@@ -120,26 +120,6 @@
       "vendored": true,
       "notes": "1 curated Apache-2.0 skill (cli-creator with explicit LICENSE.txt) vendored under skills/third-party/openai-skills/.",
       "commit": "49f948faa9258a0c61caceaf225e179651397431"
-    },
-    {
-      "id": "basic-memory",
-      "repo": "basicmachines-co/basic-memory",
-      "url": "https://github.com/basicmachines-co/basic-memory",
-      "ref": "main",
-      "license": "AGPL-3.0",
-      "vendored": true,
-      "notes": "7 AGPL-3.0 persistent memory workflow skills (bm-checkpoint, bm-decide, bm-orient, bm-remember, bm-setup, bm-status, bm-writing) vendored under skills/third-party/basic-memory/.",
-      "commit": "9a99b36071f37648be6549c9b812929e97717f09"
-    },
-    {
-      "id": "tracecat-skills",
-      "repo": "TracecatHQ/tracecat",
-      "url": "https://github.com/TracecatHQ/tracecat",
-      "ref": "main",
-      "license": "AGPL-3.0",
-      "vendored": true,
-      "notes": "1 AGPL-3.0 defensive security review skill (security-audit) vendored under skills/third-party/tracecat-skills/.",
-      "commit": "8ecdfe316c20137dc2cacc6bccc7eed6375d51db"
     }
   ]
 }

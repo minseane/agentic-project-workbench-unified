@@ -4,13 +4,13 @@
 
 **Turn any AI coding assistant into a disciplined, 5-phase project workbench — with zero dependencies and zero lock-in.**
 
-*From rough idea or existing codebase to verified, standalone output — guided across 5 structured phases (`W1 -> W5`), backed by 5 workflow presets, 95 audited OSS skills, independent blind QA, and zero-daemon Evolution Radar.*
+*From rough idea or existing codebase to verified, standalone output — guided across 5 structured phases (`W1 -> W5`), backed by 5 workflow presets, 86 audited OSS skills (`0` mandatory MCP deps), independent blind QA, and zero-daemon Evolution Radar.*
 
 [![CI](https://img.shields.io/github/actions/workflow/status/minseane/agentic-project-workbench-unified/ci.yml?style=flat-square&label=CI)](https://github.com/minseane/agentic-project-workbench-unified/actions/workflows/ci.yml)
 ![Python 3.11–3.15](https://img.shields.io/badge/Python-3.11%E2%80%933.15%20stdlib-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-2EA44F?style=flat-square)
-![Bundled Skills: 95](https://img.shields.io/badge/Verified%20Skills-95%20OSS-6F42C1?style=flat-square)
-![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-E05D44?style=flat-square)
+![Bundled Skills: 86](https://img.shields.io/badge/Verified%20Skills-86%20OSS-6F42C1?style=flat-square)
+![License: MIT](https://img.shields.io/badge/License-MIT-blue?style=flat-square)
 
 [Why APWU](#-why-apwu) · [Workflow](#-the-5-phase-workflow-pdl-5w) · [Features](#-key-features) · [Quick Start](#-quick-start-under-60-seconds) · [5 Presets](#-5-deep-project-presets) · [Workspace Output](#-what-a-finished-workspace-looks-like) · [CLI](#-essential-cli-commands) · [FAQ](#-faq) · [Tiếng Việt](docs/readme.vi.md)
 
@@ -28,7 +28,7 @@
 $ python -B wb.py --json verify-core --portable
 { "status": "PASS", "mode": "portable", "stages": {
     "lint":     { "status": "PASS", "errors": [] },
-    "validate": { "status": "PASS", "v01_canonical": 95 },
+    "validate": { "status": "PASS", "v01_canonical": 86 },
     "doctor":   { "status": "PASS", "layout": "oss" },
     "unittest": { "status": "PASS" } } }
 ```
@@ -39,7 +39,7 @@ $ python -B wb.py --json verify-core --portable
 
 AI assistants write code fast, yet real multi-step projects tend to break in the exact same ways: the assistant edits files before agreeing on scope, guesses across large folders instead of reading systematically, rewrites plans mid-build without review, grades its own bugs, or leaves your project tangled in tool-specific glue.
 
-**APWU** is not a chat UI, SaaS service, or vendor agent framework. It is a **pure Python 3.11–3.15 standard-library workbench** (`wb.py` / `workbench_core`, `0` third-party packages) that wraps whichever AI IDE or CLI you already use. You work in plain language; APWU quietly enforces safety rails behind the scenes — isolated project workspaces, approval gates before disk writes or cloud uploads, hash-checked skills, blind QA, and **100% standalone final deliverables**.
+**APWU** is not a chat UI, SaaS service, or vendor agent framework. It is a **pure Python 3.11–3.15 standard-library workbench** (`wb.py` / `workbench_core`, `0` third-party packages, **MIT licensed**) that wraps whichever AI IDE or CLI you already use. You work in plain language; APWU quietly enforces safety rails behind the scenes — isolated project workspaces, approval gates before disk writes or cloud uploads, hash-checked skills, blind QA, and **100% standalone user-owned deliverables** (**Output Ownership:** everything you create in `deliverables/` belongs `100%` to you, free for closed-source or commercial distribution).
 
 | Common AI Project Failure | How APWU Prevents It |
 | :--- | :--- |
@@ -69,13 +69,13 @@ Every project scales smoothly across `Quick`, `Fast`, and `Full` lanes (see [doc
 ## ✨ Key Features
 
 - **🛡️ Zero-Surprise Onboarding (`/apwu-new`) & Atomic Readiness**
-  Makes zero disk writes, zero installs, and zero cloud uploads before Gate 1 approval. Classifies requests into `NEW_PROJECT`, `RECONFIGURE_EXISTING` (wrap an existing codebase at its current stage without restarting), `AUDIT_ONLY`, or `AMBIGUOUS_STOP` (bare `/new` stops to ask in plain words first).
+  Makes zero disk writes, zero installs, and zero cloud uploads before Gate 1 approval. Classifies requests into `NEW_PROJECT`, `RECONFIGURE_EXISTING` (wrap an existing codebase at its current stage without restarting), `AUDIT_ONLY`, `W5_EXISTING_DISPATCH`, or `AMBIGUOUS_STOP` (bare `/new` stops to ask in plain words first).
 - **🎛️ Adaptive Tone (`vibe | balanced | expert`) & 7-Intent Clarity**
   Matches your preferred technical depth per project (`_project/state.md`) while remembering machine defaults (`user_preferences.local.json`), switchable anytime via `/level` ([docs/communication-protocol.md](docs/communication-protocol.md)).
 - **⚙️ Pure Python 3.11–3.15 Stdlib Engine (`wb.py`)**
   Zero `pip install` across Windows, macOS, and Linux, backed by 8 structural/security checks (`L01–L08`, including secret/home-path leak scanning and README hygiene) and neutral `config/runtime_profiles.json` defaults.
-- **🧭 95 Audited Open-Source Skills + Local Tie-Breaking Router**
-  Bundles 3 core skills and 92 audited third-party skills across 14 packs (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, `AGPL-3.0`). `route` scores English keywords locally via BM25 + negation awareness + `mechanisms.json` tie-breaking (`0` API calls), and `load` verifies SHA-256 hashes on every skill and linked reference.
+- **🧭 86 Audited Permissive OSS Skills (`0` Mandatory MCP Deps) + Local Router**
+  Bundles 3 MIT core skills and 83 audited third-party skills across 12 permissive packs (`MIT`, `Apache-2.0`) under the **Zero-Orphan MCP-Skill Rule** (`0` pre-bundled `mcp:*` dependencies — optional MCPs are suggested only in Stage 1 Tool Discovery). `route` scores English keywords locally via BM25 + negation awareness + `mechanisms.json` tie-breaking (`0` API calls), and `load` verifies SHA-256 hashes on every skill and linked reference.
 - **📡 Opt-Out Living Evolution Radar (`evolution-*`)**
   Zero daemons and zero background network calls. Tracks Git (`<last_sha>..HEAD`, optional `--include-dirty`) and non-Git (`capsule_sha256`) deltas bounded to `8 KiB/file` (`32 KiB/workspace`), filters already-declined ideas deterministically, and keeps `DECISION_LEDGER.md <= 150` lines ([docs/evolution-radar.md](docs/evolution-radar.md)).
 - **🔒 Dual Group `D` Cloud Gate, `nlm` Research & Web-AI Bridge**
@@ -187,9 +187,9 @@ Contributions that keep the workbench lean, portable, and zero-dependency are we
 ## ❓ FAQ
 
 <details>
-<summary><strong>Does APWU lock my finished software or report into this repository?</strong></summary>
+<summary><strong>Who owns the code, reports, or products I build with APWU? Can I ship closed-source commercial work?</strong></summary>
 
-No. APWU stays strictly at the workbench layer during design, build, and QA. Your shipped CLI, web app, automation script, or research brief under `deliverables/` runs 100% standalone.
+**You own `100%` of your outputs.** APWU is licensed under the permissive **MIT License** and stays strictly at the workbench layer during design, build, and QA. Every deliverable you create inside `deliverables/` (apps, CLIs, automations, research reports) belongs solely to you — free to keep closed-source, commercialize, or publish under any license with zero APWU runtime dependency.
 </details>
 
 <details>
@@ -214,6 +214,6 @@ Yes. Choose `RECONFIGURE_EXISTING` during `/apwu-new` to wrap your repository wi
 
 ## 🙏 Credits & License
 
-Bundles **92 third-party open-source skills across 14 audited upstream repositories** (`obra/superpowers`, `mattpocock/skills`, `affaan-m/everything-claude-code`, `muratcankoylan/Agent-Skills-for-Context-Engineering`, `garrytan/gstack`, `tronghieu/agent-skills`, `addyosmani/agent-skills`, `github/awesome-copilot`, `Osipchuk/agent-skills`, `rainmanjam/poka-yoke`, `anthropics/skills`, `openai/skills`, `basicmachines-co/basic-memory`, `TracecatHQ/tracecat`), with verbatim licenses preserved under `skills/third-party/*/` and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Bundles **83 third-party permissive open-source skills across 12 audited upstream repositories** (`obra/superpowers`, `mattpocock/skills`, `affaan-m/everything-claude-code`, `muratcankoylan/Agent-Skills-for-Context-Engineering`, `garrytan/gstack`, `tronghieu/agent-skills`, `addyosmani/agent-skills`, `github/awesome-copilot`, `Osipchuk/agent-skills`, `rainmanjam/poka-yoke`, `anthropics/skills`, `openai/skills`), with verbatim `MIT` / `Apache-2.0` licenses preserved under `skills/third-party/*/` and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
-Licensed under the **GNU Affero General Public License v3.0 (`AGPL-3.0`)** — see [LICENSE](LICENSE).
+Licensed under the **MIT License** (`Copyright (c) 2026 Minsea`) — see [LICENSE](LICENSE). All user deliverables generated inside `deliverables/` remain **100% owned by the user** (closed-source and commercial use unrestricted).

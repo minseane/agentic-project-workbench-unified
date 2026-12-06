@@ -32,7 +32,7 @@ python -B wb.py --json verify-core --portable
 
 Never extract a new release ZIP directly over your active working directory:
 1. Download the new release `.zip` and verify its `.sha256` checksum.
-2. Extract it into a **new sibling directory** (e.g., `agent-workbench-v1.5.0/` alongside `agent-workbench-v1.4.0/`).
+2. Extract it into a **new sibling directory** (e.g., `agentic-project-workbench-unified-v1.4.2/` alongside `agentic-project-workbench-unified-v1.4.1/`).
 3. Copy **only** these user-owned folders/files from your old directory into the new one (verify hashes/counts before archiving the old folder):
    - `workspaces/` (if present)
    - `config/*.local.json` and optional `config/private_leak_rules.json` (if present; merge `config/project_registry.json` entries only if you used `--track-registry`)

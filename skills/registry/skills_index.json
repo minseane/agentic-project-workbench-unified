@@ -295,279 +295,6 @@
       "allowed-tools": null,
       "compatibility": null,
       "demotion_reason": null,
-      "dependencies": [
-        "mcp:basic-memory"
-      ],
-      "description": "Create an immutable Codex handoff in Basic Memory and return an exact bm-orient resume command.",
-      "id": "bm-checkpoint",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:allowed-tools",
-        "missing:metadata"
-      ],
-      "key": "bm-checkpoint",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": null,
-      "name": "bm-checkpoint",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-checkpoint/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {},
-      "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "24184740a226040e3287be789bd252ef84deaa1fd0cb787dca750e32fc506353",
-      "source": {
-        "license": "AGPL-3.0",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "basic-memory"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": null,
-      "compatibility": null,
-      "demotion_reason": null,
-      "dependencies": [
-        "mcp:basic-memory"
-      ],
-      "description": "Capture a durable engineering decision in Basic Memory with rationale, alternatives, consequences, and affected work.",
-      "id": "bm-decide",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:allowed-tools",
-        "missing:metadata"
-      ],
-      "key": "bm-decide",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": null,
-      "name": "bm-decide",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-decide/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {},
-      "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "e61250fb1369d4300d5eb94ce3958ca1e2379d7111a98373f397f28174adabef",
-      "source": {
-        "license": "AGPL-3.0",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "basic-memory"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": null,
-      "compatibility": null,
-      "demotion_reason": null,
-      "dependencies": [
-        "mcp:basic-memory"
-      ],
-      "description": "Resume from an exact Basic Memory checkpoint or orient Codex from current graph and repository evidence.",
-      "id": "bm-orient",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:allowed-tools",
-        "missing:metadata"
-      ],
-      "key": "bm-orient",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": null,
-      "name": "bm-orient",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-orient/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {},
-      "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "2200d6b883824ee22ccd5057e7dd8ec57c6088b2079ca7a0cf05c1a09da55610",
-      "source": {
-        "license": "AGPL-3.0",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "basic-memory"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": null,
-      "compatibility": null,
-      "demotion_reason": null,
-      "dependencies": [
-        "mcp:basic-memory"
-      ],
-      "description": "Quickly save a small fact, reminder, or user preference into Basic Memory from Codex without turning it into a full decision or checkpoint.",
-      "id": "bm-remember",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:allowed-tools",
-        "missing:metadata"
-      ],
-      "key": "bm-remember",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": null,
-      "name": "bm-remember",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-remember/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {},
-      "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "c2fd6d375ab8a591af4b8704ded053f2e5672fde82af220022e7ffa135be2ed1",
-      "source": {
-        "license": "AGPL-3.0",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "basic-memory"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": null,
-      "compatibility": null,
-      "demotion_reason": null,
-      "dependencies": [
-        "mcp:basic-memory"
-      ],
-      "description": "Set up Basic Memory for Codex at user or project level by mapping a Basic Memory project and seeding schemas.",
-      "id": "bm-setup",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:allowed-tools",
-        "missing:metadata"
-      ],
-      "key": "bm-setup",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": null,
-      "name": "bm-setup",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-setup/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {},
-      "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "0ea2c5fa39eaeaa29bd56f4d20026f98bdecd306730673e4804507e7d1b71ac6",
-      "source": {
-        "license": "AGPL-3.0",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "basic-memory"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": null,
-      "compatibility": null,
-      "demotion_reason": null,
-      "dependencies": [
-        "mcp:basic-memory"
-      ],
-      "description": "Report the Basic Memory for Codex configuration, reachability, hook expectations, recent Codex checkpoints, and active tasks.",
-      "id": "bm-status",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:allowed-tools",
-        "missing:metadata"
-      ],
-      "key": "bm-status",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": null,
-      "name": "bm-status",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-status/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {},
-      "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "48713146f00e678005e2ecc5ff1bb1f83da4f36ef722f2e36c96ccb7f2a13de0",
-      "source": {
-        "license": "AGPL-3.0",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "basic-memory"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": null,
-      "compatibility": null,
-      "demotion_reason": null,
-      "dependencies": [
-        "mcp:basic-memory"
-      ],
-      "description": "Apply the user-customizable writing standard for Basic Memory notes created or substantially revised by Codex. Use with bm-checkpoint, bm-decide, bm-remember, and other Basic Memory note-writing workflows.",
-      "id": "bm-writing",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:allowed-tools",
-        "missing:metadata"
-      ],
-      "key": "bm-writing",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": null,
-      "name": "bm-writing",
-      "partition": "third-party",
-      "path": "skills/third-party/basic-memory/bm-writing/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {},
-      "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "9a79e5501dba00d76026f91a15449d0172874d572c700ba9dfb6e9584b3b8aa2",
-      "source": {
-        "license": "AGPL-3.0",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "basic-memory"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": null,
-      "compatibility": null,
-      "demotion_reason": null,
       "dependencies": [],
       "description": "You MUST use this before any creative work - creating features, building components, adding functionality, modifying behavior, or planning anything new, in software or out of it (a talk, a business, a renovation).",
       "id": "brainstorming",
@@ -1067,49 +794,6 @@
         "license_file": "LICENSE",
         "type": "third-party",
         "upstream": "tronghieu-agent-skills"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": null,
-      "compatibility": null,
-      "conflicts_with": [
-        "research"
-      ],
-      "demotion_reason": null,
-      "dependencies": [
-        "mcp:firecrawl"
-      ],
-      "description": "Produce cited research reports from multiple web sources using firecrawl and exa MCP tools — plan sub-questions, search and deep-read sources, then synthesize findings with inline citations and confidence levels. Use when the user asks to research a topic in depth, run a deep dive or investigation, or do competitive analysis, technology evaluation, market sizing, or due diligence on a company.",
-      "id": "deep-research",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:allowed-tools"
-      ],
-      "key": "deep-research",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": {
-        "origin": "ECC"
-      },
-      "name": "deep-research",
-      "partition": "third-party",
-      "path": "skills/third-party/everything-claude-code/deep-research/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {},
-      "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "ca02a97ff8cd794c55a1313ab423a6a165fdf2ce59059a73e08f7cfd957b5319",
-      "source": {
-        "license": "MIT",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "everything-claude-code"
       },
       "source_version": "1.0.0",
       "status": "canonical",
@@ -2688,7 +2372,7 @@
         "missing:metadata"
       ],
       "key": "qa-funnel",
-      "license": "AGPL-3.0",
+      "license": "MIT",
       "lifecycle_tier": "ACTIVE",
       "metadata": null,
       "name": "qa-funnel",
@@ -2701,9 +2385,9 @@
       "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
-      "sha256": "a7107559d6b14422b73a516e07ade844e9d5f9d8ad8a5b22f9b6c2c9982d30d6",
+      "sha256": "41fae516328acf658e0df435ea4d917701f0ca72dabbf377eebabb648f4287cc",
       "source": {
-        "license": "AGPL-3.0",
+        "license": "MIT",
         "type": "core",
         "upstream": "starter-core"
       },
@@ -2753,7 +2437,7 @@
       "compatibility": null,
       "demotion_reason": null,
       "dependencies": [],
-      "description": "Prepare clean public releases using the 3-tier release cadence, leak guards, OSS license checks, and batched SemVer changelogs. Use before tagging a GitHub Release or syncing upstream starter changes.",
+      "description": "Prepare clean public releases using Epoch-Locked Pragmatic SemVer, leak guards, permissive OSS license checks, and batched changelogs. Use before tagging a GitHub Release or syncing upstream starter changes.",
       "id": "release-hygiene",
       "issues": [
         "missing:compatibility",
@@ -2761,7 +2445,7 @@
         "missing:metadata"
       ],
       "key": "release-hygiene",
-      "license": "AGPL-3.0",
+      "license": "MIT",
       "lifecycle_tier": "ACTIVE",
       "metadata": null,
       "name": "release-hygiene",
@@ -2774,9 +2458,9 @@
       "reference_hashes": {},
       "route_enabled": true,
       "routing_evidence": null,
-      "sha256": "b9039bf3de973fb368c96eb520fe6f76ba2897ffb87ecebe3dab49ef93642fee",
+      "sha256": "d18f6d8a657430977ff519f8b2f8d3df4c02386adabfbabcf21d05eb1b4fda29",
       "source": {
-        "license": "AGPL-3.0",
+        "license": "MIT",
         "type": "core",
         "upstream": "starter-core"
       },
@@ -2829,9 +2513,6 @@
     {
       "allowed-tools": null,
       "compatibility": null,
-      "conflicts_with": [
-        "deep-research"
-      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Investigate a question against high-trust primary sources and capture the findings as a Markdown file in the repo. Use when the user wants a topic researched, docs or API facts gathered, or reading legwork delegated to a background agent.",
@@ -2854,7 +2535,7 @@
       ],
       "reference_hashes": {},
       "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
+      "routing_evidence": null,
       "sha256": "1f629e18ab899412683bc6a1c4efb4339999e27c2fdac328f26ee10a8c031d33",
       "source": {
         "license": "MIT",
@@ -2946,7 +2627,6 @@
       "allowed-tools": null,
       "compatibility": null,
       "conflicts_with": [
-        "security-audit",
         "security-review"
       ],
       "demotion_reason": null,
@@ -2990,55 +2670,7 @@
       "allowed-tools": null,
       "compatibility": null,
       "conflicts_with": [
-        "security-and-hardening",
-        "security-review"
-      ],
-      "demotion_reason": null,
-      "dependencies": [],
-      "description": "Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulnerability research, security audits, or pen tests. Run the complete workflow only for explicit codebase audit or pen-test requests, full/comprehensive/end-to-end reviews, or requested report artifacts.",
-      "id": "security-audit",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:allowed-tools",
-        "missing:metadata"
-      ],
-      "key": "security-audit",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": null,
-      "name": "security-audit",
-      "partition": "third-party",
-      "path": "skills/third-party/tracecat-skills/security-audit/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {
-        "ATTACK-CLASSES.md": "3ee4f00c6e8c9dcf6dd02dd5ac2a4ceb322e2085f3e9fbe79cf0c6330bc7ef83",
-        "HUNTING.md": "71c121decea1322c47c718f6e110f1a892980bb4266bd7ac55ef043a213ade09",
-        "RECONNAISSANCE.md": "02ca887aca84de8ae137f1891bd2f0a54f28d3fa6da92a27f54734382b3381a2",
-        "SKILL.md": "5e3e96a1e438d8f35fef0a1e38f02d4f00e2bdf910401b7dfe00e6779c6dac85",
-        "VALIDATION-AND-REPORTING.md": "b892470cb89bb31f33403e050d4bdfbe2cdaef940ade1496fa65e32b2e129449"
-      },
-      "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "5e3e96a1e438d8f35fef0a1e38f02d4f00e2bdf910401b7dfe00e6779c6dac85",
-      "source": {
-        "license": "AGPL-3.0",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "tracecat-skills"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": null,
-      "compatibility": null,
-      "conflicts_with": [
-        "security-and-hardening",
-        "security-audit"
+        "security-and-hardening"
       ],
       "demotion_reason": null,
       "dependencies": [],
@@ -3710,7 +3342,7 @@
         "missing:metadata"
       ],
       "key": "workbench-router",
-      "license": "AGPL-3.0",
+      "license": "MIT",
       "lifecycle_tier": "ACTIVE",
       "metadata": null,
       "name": "workbench-router",
@@ -3721,13 +3353,13 @@
         "GENERAL"
       ],
       "reference_hashes": {
-        "SKILL.md": "9b2500fed49bf427d007566aaf035982bb6b0bb43966aa728b63bea5bd4914ad"
+        "SKILL.md": "ad00ba7eac12a01c2384a9725e573be093d1f1359f012b152df238a959c7745e"
       },
       "route_enabled": true,
       "routing_evidence": "config/routing_rules.json",
-      "sha256": "9b2500fed49bf427d007566aaf035982bb6b0bb43966aa728b63bea5bd4914ad",
+      "sha256": "ad00ba7eac12a01c2384a9725e573be093d1f1359f012b152df238a959c7745e",
       "source": {
-        "license": "AGPL-3.0",
+        "license": "MIT",
         "type": "core",
         "upstream": "starter-core"
       },
@@ -3863,13 +3495,13 @@
     }
   ],
   "counts": {
-    "active": 95,
+    "active": 86,
     "candidate": 0,
-    "canonical": 95,
+    "canonical": 86,
     "cold_archive": 0,
     "core": 3,
     "no_route": 0,
-    "third_party": 92
+    "third_party": 83
   },
   "exclusions": [],
   "layout": "oss",

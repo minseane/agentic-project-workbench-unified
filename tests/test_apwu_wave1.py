@@ -154,7 +154,7 @@ class PublicStarterApwuWave1Tests(unittest.TestCase):
 
         spec = ROOT / "docs/new-onboarding.md"
         self.assertTrue(spec.is_file())
-        spec_sha = hashlib.sha256(spec.read_bytes()).hexdigest()
+        spec_sha = hashlib.sha256(spec.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
         for proj_rel in (".agents/skills/apwu-new/SKILL.md", ".opencode/commands/apwu-new.md"):
             p = ROOT / proj_rel
             self.assertTrue(p.is_file(), p)

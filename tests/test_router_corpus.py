@@ -25,7 +25,7 @@ class OssRouterCorpusTests(unittest.TestCase):
             ("qa-funnel", {"project_scope": "CORE"}, "SELECTED", "qa-funnel", None),
             ("systematic-debugging", {"project_scope": "GENERAL"}, "SELECTED", "systematic-debugging", None),
             ("test-driven-development", {"project_scope": "GENERAL"}, "SELECTED", "test-driven-development", None),
-            ("security-audit", {"project_scope": "GENERAL"}, "SELECTED", "security-audit", None),
+            ("security-review", {"project_scope": "GENERAL"}, "SELECTED", "security-review", None),
             # Exact name lookups
             ("writing-plans", {"project_scope": "GENERAL"}, "SELECTED", "writing-plans", None),
             ("brainstorming", {"project_scope": "GENERAL"}, "SELECTED", "brainstorming", None),

@@ -122,4 +122,5 @@ Score all 5 axes (`Scope/Volume`, `Domain Clarity`, `Coupling/Concurrency`, `Bla
   4. **Regression & QA:** Re-run `--dry-run`, `qa/replay_matrix.csv`, Tier 0/1/2 QA, and `docs-sync-audit`.
   5. **Register & State Sync:** Update `_project/registers/` (`lessons.md`, `changes.md`, `evidence.md`) and `_project/state.md`.
   6. **Release & Handoff:** Update `CHANGELOG.md` / `README.md`, create checkpoint, and report closeout.
+- **3-Level `W5` Escalation:** Keep shipped `deliverables/v1` frozen and use `project reopen <id> --mode <micro_fix|mini_loop|sub_w1_recon|sub_w4_audit|full_v2_upgrade>` whenever post-release scope needs Delta Recon, Deep Audit, or a causally locked `v2` upgrade.
 - **Closeout Standard:** End every build/QA turn with `DONE / UNTESTED / NEEDS INPUT`, exact commands, exit codes, and observed `--dry-run` / replay counts.

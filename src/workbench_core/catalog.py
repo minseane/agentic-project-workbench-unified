@@ -53,6 +53,9 @@ def _validate_rule_entry(sid, rule):
     extra = set(rule) - _ALLOWED_RULE_KEYS
     if extra:
         raise ValueError(f"unsupported routing rule keys for {sid}: {sorted(extra)}")
+    for key, val in rule.items():
+        if not isinstance(val, list) or not all(isinstance(item, str) and item.strip() for item in val):
+            raise ValueError(f"routing rule {sid}.{key} must be a list of non-empty strings")
     return rule
 CANDIDATE_DEPENDENCIES = {
     "bmad-deep-recon": "runtime:bmad-project",
@@ -195,7 +198,10 @@ def _imports(root, canonical, exclusions):
 
 def build(root):
     exclusions = retired(root)
-    canonical = _canonical(root, exclusions, read_json(root, RULES))
+    rules = read_json(root, RULES)
+    if not isinstance(rules, dict):
+        raise ValueError("routing_rules.json must be a JSON object")
+    canonical = _canonical(root, exclusions, rules)
     candidates, variants = _imports(root, {row["id"]: row for row in canonical}, exclusions)
     links = defaultdict(list)
     for row in variants:
@@ -443,26 +449,26 @@ def write_registry(root, path=REGISTRY):
 
 
 OSS_REGISTRY = "skills/registry/skills_index.json"
-APPROVED_OSS_LICENSES = frozenset({"MIT", "Apache-2.0", "BSD", "GPL-3.0", "AGPL-3.0"})
+APPROVED_OSS_LICENSES = frozenset({"MIT", "Apache-2.0", "BSD"})
 _DISALLOWED_LICENSES_RE = re.compile(
-    r"(?i)CC[- ]?BY[- ]?NC|CREATIVE\s+COMMONS[^\n]*NON[- ]?COMMERCIAL|\bNON[- ]?COMMERCIAL\b|"
-    r"GNU\s+LESSER\s+GENERAL\s+PUBLIC\s+LICENSE|\bLGPL(?:v[23])?\b|"
-    r"GNU\s+(?:AFFERO\s+)?GENERAL\s+PUBLIC\s+LICENSE[^\n]*Version\s+2|\bGPLv2\b"
+    r"(?i)CC[- ]?BY[- ]?(?:NC|SA)|CREATIVE\s+COMMONS[^\n]*NON[- ]?COMMERCIAL|\bNON[- ]?COMMERCIAL\b|"
+    r"GNU\s+(?:AFFERO\s+|LESSER\s+)?GENERAL\s+PUBLIC\s+LICENSE|"
+    r"\b(?:AGPL|GPL|LGPL|MPL|EUPL|CDDL|EPL|SSPL|OSL|CPAL)(?:v?\d(?:\.\d)?(?:-(?:only|or-later))?)?\b"
 )
 
 
 def _classify_license_text(text, label):
-    if _DISALLOWED_LICENSES_RE.search(text):
-        raise ValueError(f"disallowed or unsupported license terms in {label}")
     header = text[:800]
     if re.search(r"(?im)^\s*GNU\s+AFFERO\s+GENERAL\s+PUBLIC\s+LICENSE\b[\s\r\n]*Version\s+3\b", header) and re.search(
         r"(?i)\bTERMS AND CONDITIONS\b", text
     ):
-        return "AGPL-3.0"
+        raise ValueError(f"disallowed copyleft license (AGPL-3.0) in {label}; Public OSS requires MIT/Apache-2.0/BSD")
     if re.search(r"(?im)^\s*GNU\s+GENERAL\s+PUBLIC\s+LICENSE\b[\s\r\n]*Version\s+3\b", header) and re.search(
         r"(?i)\bTERMS AND CONDITIONS\b", text
     ):
-        return "GPL-3.0"
+        raise ValueError(f"disallowed copyleft license (GPL-3.0) in {label}; Public OSS requires MIT/Apache-2.0/BSD")
+    if _DISALLOWED_LICENSES_RE.search(text):
+        raise ValueError(f"disallowed or unsupported license terms in {label}")
     if re.search(r"(?im)^\s*Apache\s+License\b[\s\r\n]*(?:\bVersion\s+)?2\.0\b", header) and re.search(
         r"(?i)TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION", text
     ):
@@ -477,7 +483,7 @@ def _classify_license_text(text, label):
         r"(?i)THIS\s+SOFTWARE\s+IS\s+PROVIDED", text
     ):
         return "BSD"
-    raise ValueError(f"missing approved OSS license (MIT/Apache-2.0/BSD/GPL-3.0/AGPL-3.0) in {label}")
+    raise ValueError(f"missing approved OSS permissive license (MIT/Apache-2.0/BSD) in {label}")
 
 
 _classify_permissive_license_text = _classify_license_text
@@ -496,7 +502,7 @@ def _read_regular_license_text(path, *, label=None):
 
 
 def verify_upstream_license(upstream_dir):
-    """Require explicit MIT, Apache-2.0, BSD, GPL-3.0, or AGPL-3.0 license files without disallowed terms."""
+    """Require explicit permissive MIT, Apache-2.0, or BSD license files without disallowed terms."""
     upath = Path(upstream_dir)
     if upath.is_symlink() or is_junction(upath) or not upath.is_dir():
         raise ValueError(f"upstream skill pack must be a regular directory: {upath}")
@@ -547,6 +553,31 @@ def verify_upstream_license(upstream_dir):
     return spdx_found[0], lic_paths[0].name
 
 
+def _validate_third_party_skill_license(skill_lic, upstream_spdx, label):
+    """Ensure optional per-skill SKILL.md frontmatter license is compatible with upstream permissive SPDX."""
+    if skill_lic is None:
+        return
+    if not isinstance(skill_lic, str):
+        raise ValueError(f"invalid frontmatter license value in {label}: {skill_lic!r}")
+    text = skill_lic.strip()
+    if not text:
+        return
+    if _DISALLOWED_LICENSES_RE.search(text) or re.search(r"(?i)\b(?:proprietary|all\s+rights\s+reserved)\b", text):
+        raise ValueError(f"disallowed skill frontmatter license {text!r} in {label}")
+    if text in APPROVED_OSS_LICENSES:
+        if text != upstream_spdx:
+            raise ValueError(
+                f"conflicting skill frontmatter license {text!r} in {label} (upstream pack is {upstream_spdx!r})"
+            )
+        return
+    if re.search(r"(?i)\bLICENSE(?:\.(?:txt|md))?\b", text):
+        return
+    raise ValueError(
+        f"unrecognized or unapproved skill frontmatter license {text!r} in {label} "
+        f"(expected {upstream_spdx!r} or LICENSE file reference)"
+    )
+
+
 def _oss_reference_hashes(root_path, skill_rel):
     data, _ = stable_read(root_path, skill_rel)
     skill_parent = PurePosixPath(skill_rel).parent
@@ -570,6 +601,8 @@ def build_oss(root):
     layout = detect_layout(root_path)
     rules_rel = f"{layout.config_dir}/routing_rules.json"
     rules = read_json(root_path, rules_rel) if (root_path / rules_rel).is_file() else {}
+    if not isinstance(rules, dict):
+        raise ValueError("routing_rules.json must be a JSON object")
     allowed_scopes = ["CORE", "GENERAL"]
 
     canonical = []
@@ -604,7 +637,7 @@ def build_oss(root):
                 project_scopes=["CORE", "GENERAL"],
                 demotion_reason=None,
                 source_version="1.0.0",
-                source={"type": "core", "upstream": "starter-core", "license": root_spdx or "AGPL-3.0"},
+                source={"type": "core", "upstream": "starter-core", "license": root_spdx or "MIT"},
                 routing_evidence=rules_rel if rule else None,
                 reference_hashes=_oss_reference_hashes(root_path, rel),
                 variants=[],
@@ -622,6 +655,9 @@ def build_oss(root):
             if bad_issues or not str(rec.get("name") or "").strip() or not str(rec.get("description") or "").strip():
                 raise ValueError(f"core skill {sid} has invalid SKILL.md frontmatter: {bad_issues or ['empty name/description']}")
             rec["source"]["license"] = core_lic
+            mcp_deps = [d for d in (rec.get("dependencies") or []) if isinstance(d, str) and d.strip().casefold().startswith("mcp:")]
+            if mcp_deps:
+                raise ValueError(f"OSS Zero-Orphan MCP-Skill violation: bundled core skill {sid!r} declares MCP dependency {mcp_deps!r}")
             canonical.append(rec)
 
     tp_dir = safe_path(root_path, "skills/third-party")
@@ -659,6 +695,9 @@ def build_oss(root):
                     variants=[],
                     **({"dependencies": []} | rule),
                 )
+                _validate_third_party_skill_license(
+                    rec.get("license"), spdx, f"{upstream_dir.name}/{sid}/SKILL.md"
+                )
                 bad_issues = [
                     iss for iss in rec.get("issues", ())
                     if not iss.startswith("missing:") or iss in {"missing:name", "missing:description"}
@@ -667,6 +706,11 @@ def build_oss(root):
                     raise ValueError(
                         f"third-party skill {upstream_dir.name}/{sid} has invalid SKILL.md frontmatter: "
                         f"{bad_issues or ['empty name/description']}"
+                    )
+                mcp_deps = [d for d in (rec.get("dependencies") or []) if isinstance(d, str) and d.strip().casefold().startswith("mcp:")]
+                if mcp_deps:
+                    raise ValueError(
+                        f"OSS Zero-Orphan MCP-Skill violation: bundled third-party skill {upstream_dir.name}/{sid!r} declares MCP dependency {mcp_deps!r}"
                     )
                 canonical.append(rec)
 

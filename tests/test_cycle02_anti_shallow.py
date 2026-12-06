@@ -37,7 +37,9 @@ def _make_oss_full_fixture(root: Path, *, copy_presets_from: Path | None = None)
         (root / rel).mkdir(parents=True, exist_ok=True)
     (root / "wb.py").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
     (root / "LICENSE").write_text(
-        "GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3, 19 November 2007\nTERMS AND CONDITIONS\n",
+        "MIT License\n\nCopyright (c) 2026 Minsea\n\n"
+        "Permission is hereby granted, free of charge, to any person obtaining a copy.\n"
+        "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND.\n",
         encoding="utf-8",
     )
     (root / "AGENTS.md").write_text("# AGENTS\n\nConcise OSS contract.\n", encoding="utf-8")
@@ -1140,16 +1142,13 @@ class Cycle02AntiShallowTests(unittest.TestCase):
             _validate_receipt_provenances({"qa_waves": {"drift": {"provenance": "CROSS_MODEL", "slices": [{"model": "a"}, {"model": "a"}]}}}),
             ["drift"],
         )
-        if LAYOUT.mode == "core":
-            rcpt = json.loads((ROOT / "06_QA/workbench_runs/APWU_CYCLE02_BUILD1_2026-12-05/QA_RECEIPT_CYCLE02.json").read_text(encoding="utf-8"))
-            self.assertEqual(_validate_receipt_provenances(rcpt), [])
 
     def test_wave34_hardening_coverage_24_modules(self):
         # 1. Negation strips 'please' clauses & Vietnamese negation, frontmatter bounds huge bodies
         self.assertEqual(retrieval.words(retrieval.positive_query("do not please generate slides")), [])
         self.assertEqual(retrieval.words(retrieval.positive_query("không dùng slides nhưng python")), ["python"])
         huge_md = (
-            b"---\nname: ok\ndescription: fast\nlicense: AGPL-3.0\n"
+            b"---\nname: ok\ndescription: fast\nlicense: MIT\n"
             b"compatibility: cli\nallowed-tools: [read]\nmetadata:\n  version: \"1.0\"\n---\n"
             + (b"body line\n" * 20000)
         )

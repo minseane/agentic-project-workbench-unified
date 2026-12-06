@@ -5,14 +5,16 @@ from datetime import datetime, timezone
 from graphlib import TopologicalSorter
 import math
 import os
+from pathlib import Path
 import shutil
 import stat
 import time
 from uuid import uuid4
 
+from .ledger import _lock
 from .paths import HEX, _safe_link_count, relative, within
 from .projects import (
-    PROJECTS, LIFECYCLE_LOCK, _no_authorization_required, branch_relative, evidence_path, file_hash, identifier,
+    PROJECTS, LIFECYCLE_LOCK, _no_authorization_required, branch_relative, confined, evidence_path, file_hash, identifier,
     read_data, record_hash, safe_text, slug, workspace_lock, write_data,
 )
 
@@ -398,7 +400,7 @@ class TaskStore:
         for destination in destinations:
             if any(part.casefold().endswith((".integrating", ".tmp")) for part in destination.split("/")):
                 raise ValueError("integration destination uses a reserved recovery suffix")
-            if any(within(destination, [reserved], case_insensitive=(os.name == "nt")) for reserved in
+            if any(within(destination, [reserved], case_insensitive=True) for reserved in
                    ("PROJECT.json", "_project", "tasks", "state", "work/staging")):
                 raise ValueError("integration destination overlaps protected Workbench state")
             self._validate_paths([destination], writing=writing)
@@ -566,7 +568,7 @@ class TaskStore:
         if item.state != "DRAFT" or item.evidence:
             raise ValueError("new work must be an evidence-free draft")
         lifecycle_lock = f"{self.prefix}/{LIFECYCLE_LOCK}"
-        with workspace_lock(self.factory.root, lifecycle_lock, self.authorize), \
+        with workspace_lock(self.factory.root, lifecycle_lock, self.authorize, shared=True), \
                 workspace_lock(self.factory.root, self.lock, self.authorize) as task_lock_token:
             self.factory.ensure_active(self.project_id)
             manifest = self.factory.validate(self.project_id)
@@ -622,7 +624,7 @@ class TaskStore:
         slug(work_id)
         identifier(actor)
         lifecycle_lock = f"{self.prefix}/{LIFECYCLE_LOCK}"
-        with workspace_lock(self.factory.root, lifecycle_lock, self.authorize), \
+        with workspace_lock(self.factory.root, lifecycle_lock, self.authorize, shared=True), \
                 workspace_lock(self.factory.root, self.lock, self.authorize) as task_lock_token:
             self.factory.ensure_active(self.project_id)
             reader = authorize_read if authorize_read is not _no_authorization_required else self.authorize_read
@@ -767,7 +769,7 @@ class TaskStore:
         if not isinstance(promotion, dict):
             raise ValueError("integration requires a source-to-destination map")
         lifecycle_lock = f"{self.prefix}/{LIFECYCLE_LOCK}"
-        with workspace_lock(self.factory.root, lifecycle_lock, self.authorize), \
+        with workspace_lock(self.factory.root, lifecycle_lock, self.authorize, shared=True), \
                 workspace_lock(self.factory.root, self.lock, self.authorize) as task_lock_token:
             # Lifecycle and task locks are held together. A concurrent SUSPENDED /
             # ARCHIVED transition cannot race between this check and publication.
@@ -1017,7 +1019,7 @@ class TaskStore:
             raise ValueError("recover_accepted target state must be REJECTED or CANCELLED")
         clean_reason = safe_text(reason)
         lifecycle_lock = f"{self.prefix}/{LIFECYCLE_LOCK}"
-        with workspace_lock(self.factory.root, lifecycle_lock, self.authorize), \
+        with workspace_lock(self.factory.root, lifecycle_lock, self.authorize, shared=True), \
                 workspace_lock(self.factory.root, self.lock, self.authorize) as task_lock_token:
             self.factory.ensure_active(self.project_id)
             work, claims, links, events = self._read()
@@ -1249,26 +1251,49 @@ class TaskStoreWriterGuard:
         slug(self.work_id)
         identifier(self.actor)
         lifecycle_lock = f"{store.prefix}/{LIFECYCLE_LOCK}"
-        with workspace_lock(store.factory.root, lifecycle_lock, store.authorize), \
-                workspace_lock(store.factory.root, store.lock, store.authorize) as task_lock_token:
-            store.factory.ensure_active(store.project_id)
-            if (
-                self.require_plan_lock
-                or store.factory.is_w3_stage_active(store.project_id)
-                or store.factory.requires_w5_upgrade_plan_lock(store.project_id)
-            ):
-                store.factory.verify_plan_lock(store.project_id, authorize_read=store.authorize_read)
-            work, claims, links, _ = store._read()
-            item = work.get(self.work_id)
-            lease = _active(claims).get(links.get(self.work_id))
-            if item is None or item.state != "IN_PROGRESS" or self.actor != item.owner or lease is None:
-                raise ValueError("work requires an active writer lease")
-            store._validate_paths(lease.paths, writing=True)
-            for path in lease.paths:
-                store.authorize(f"{store.prefix}/{path}")
-            yield lease.paths
-            if lease.expires_at <= time.time():
-                raise ValueError("writer lease expired during the protected operation")
+        writer_lock_rel = f"{store.prefix}/state/.writer-{self.work_id}.lock"
+        with workspace_lock(store.factory.root, lifecycle_lock, store.authorize, shared=True):
+            writer_lock_path = confined(store.factory.root, writer_lock_rel)
+            writer_lock_path.parent.mkdir(parents=True, exist_ok=True)
+            with writer_lock_path.open("a+b", buffering=0) as writer_stream, _lock(writer_stream, shared=False):
+                if not os.path.samestat(os.fstat(writer_stream.fileno()), confined(store.factory.root, writer_lock_rel).lstat()):
+                    raise ValueError("writer lock changed")
+                with workspace_lock(store.factory.root, store.lock, store.authorize):
+                    store.factory.ensure_active(store.project_id)
+                    if (
+                        self.require_plan_lock
+                        or store.factory.is_w3_stage_active(store.project_id)
+                        or store.factory.requires_w5_upgrade_plan_lock(store.project_id)
+                    ):
+                        store.factory.verify_plan_lock(store.project_id, authorize_read=store.authorize_read)
+                    work, claims, links, _ = store._read()
+                    item = work.get(self.work_id)
+                    lease_id = links.get(self.work_id)
+                    lease = _active(claims).get(lease_id)
+                    if item is None or item.state != "IN_PROGRESS" or self.actor != item.owner or lease is None:
+                        raise ValueError("work requires an active writer lease")
+                    store._validate_paths(lease.paths, writing=True)
+                    for path in lease.paths:
+                        store.authorize(f"{store.prefix}/{path}")
+                    lease_paths = lease.paths
+                # Hold shared lifecycle_lock (serializing with exclusive set_status lifecycle transitions)
+                # plus exclusive per-task .writer-<work_id>.lock (serializing duplicate writers on the same
+                # task while keeping disjoint work/staging/<task_id>/ writers fully parallel); post-flight
+                # re-verifies that the lease was neither expired nor revoked.
+                yield lease_paths
+                with workspace_lock(store.factory.root, store.lock, store.authorize):
+                    store.factory.ensure_active(store.project_id)
+                    work2, claims2, links2, _ = store._read()
+                    item2 = work2.get(self.work_id)
+                    lease2 = _active(claims2).get(lease_id)
+                    if (
+                        item2 is None
+                        or item2.state != "IN_PROGRESS"
+                        or self.actor != item2.owner
+                        or links2.get(self.work_id) != lease_id
+                        or lease2 is None
+                    ):
+                        raise ValueError("writer lease expired or was revoked during the protected operation")
 
     def __enter__(self):
         return self._manager.__enter__()
@@ -1290,7 +1315,7 @@ class FileClaimRegistry:
         if any(not within(path, ["work/staging"]) for path in paths):
             raise ValueError("worker leases may only claim branch-local staging paths")
         lifecycle_lock = f"{store.prefix}/{LIFECYCLE_LOCK}"
-        with workspace_lock(store.factory.root, lifecycle_lock, store.authorize), \
+        with workspace_lock(store.factory.root, lifecycle_lock, store.authorize, shared=True), \
                 workspace_lock(store.factory.root, store.lock, store.authorize) as task_lock_token:
             store.factory.ensure_active(store.project_id)
             store._validate_paths(paths, writing=True)
@@ -1299,12 +1324,17 @@ class FileClaimRegistry:
             work, claims, links, events = store._read()
             claims = _retained_claims(claims, links, work)
             links = {key: value for key, value in links.items() if value in claims}
-            review_reserved = [
+            reserved_paths = [
                 p for witem in work.values()
                 if witem.state == "REVIEW"
                 for p in witem.allowed_writes
+            ] + [
+                ev.path for witem in work.values()
+                if witem.state in {"REVIEW", "ACCEPTED", "INTEGRATED"}
+                for ev in witem.evidence
+                if within(ev.path, ["work/staging"])
             ]
-            lease = _claim(claims, owner, paths, seconds, reserved_paths=review_reserved)
+            lease = _claim(claims, owner, paths, seconds, reserved_paths=reserved_paths)
             store._save(work, claims, links, events, lock_token=task_lock_token)
         return lease
 
@@ -1313,7 +1343,7 @@ class FileClaimRegistry:
         """Hold lifecycle + registry locks for a cooperative standalone file writer."""
         store = self.store
         lifecycle_lock = f"{store.prefix}/{LIFECYCLE_LOCK}"
-        with workspace_lock(store.factory.root, lifecycle_lock, store.authorize), \
+        with workspace_lock(store.factory.root, lifecycle_lock, store.authorize, shared=True), \
                 workspace_lock(store.factory.root, store.lock, store.authorize) as task_lock_token:
             store.factory.ensure_active(store.project_id)
             _, claims, links, _ = store._read()
@@ -1332,7 +1362,7 @@ class FileClaimRegistry:
     def release(self, lease):
         store = self.store
         lifecycle_lock = f"{store.prefix}/{LIFECYCLE_LOCK}"
-        with workspace_lock(store.factory.root, lifecycle_lock, store.authorize), \
+        with workspace_lock(store.factory.root, lifecycle_lock, store.authorize, shared=True), \
                 workspace_lock(store.factory.root, store.lock, store.authorize) as task_lock_token:
             store.factory.ensure_active(store.project_id)
             work, claims, links, events = store._read()

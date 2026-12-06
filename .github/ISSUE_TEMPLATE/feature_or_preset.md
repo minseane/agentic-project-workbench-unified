@@ -7,7 +7,7 @@ labels: enhancement
 
 ## Target Surface
 - [ ] Process Definition Package (`presets/*.md`)
-- [ ] Audited OSS Skill Pack (`MIT` / `Apache-2.0` / `BSD` / `GPL-3.0` / `AGPL-3.0` with explicit `LICENSE`)
+- [ ] Audited Permissive OSS Skill Pack (`MIT` / `Apache-2.0` / `BSD` with explicit `LICENSE`, `0` mandatory `mcp:*` deps)
 - [ ] IDE Projection / Tool Discovery Probe
 - [ ] Documentation / Localization (`docs/`, `README`)
 

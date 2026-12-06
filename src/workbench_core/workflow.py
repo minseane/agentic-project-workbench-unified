@@ -21,9 +21,12 @@ def _check_artifacts(root, contract, entries, *, write=False, gate=None):
 def verify_outputs(root, contract, *, gate=None):
     items = _check_artifacts(root, contract, contract.outputs, write=True, gate=gate)
     verified = bool(items) and all(item["status"] == "VERIFIED" for item in items)
-    return dict(job_id=contract.job_id, status="VERIFIED" if verified else "FAILED",
-                outputs=items, acceptance_criteria=list(contract.acceptance_criteria),
-                verification_scope="artifact presence and SHA-256")
+    result = dict(job_id=contract.job_id, status="VERIFIED" if verified else "FAILED",
+                  outputs=items, acceptance_criteria=list(contract.acceptance_criteria),
+                  verification_scope="artifact presence and SHA-256")
+    if not items:
+        result["reason"] = "no outputs declared in JOB"
+    return result
 
 def prepare(root, decision, contract, *, references=None, approved_roots=()):
     result = dict(job_id=contract.job_id, status=decision["status"], routing=decision, inputs=[], loaded=[])

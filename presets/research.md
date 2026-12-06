@@ -119,3 +119,4 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
   4. **Regression & QA Funnel:** Re-run Tier 0 checks + `research/claim_audit.csv` audit + Tier 1 / surgical Tier 2 blind review.
   5. **Register & State Sync:** Sync `_project/registers/` (`changes.md`, `evidence.md`) and `_project/state.md`.
   6. **Release / Handoff:** Close with `DONE / UNTESTED / NEEDS INPUT`, exact commands, verified counts, and `grilling` when open decisions remain.
+- **3-Level `W5` Escalation:** Keep shipped `deliverables/v1` frozen and use `project reopen <id> --mode <micro_fix|mini_loop|sub_w1_recon|sub_w4_audit|full_v2_upgrade>` whenever a post-release task grows beyond a mini-loop into Delta Recon, Deep Audit, or a causally locked `v2` upgrade.

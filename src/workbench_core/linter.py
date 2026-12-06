@@ -458,6 +458,20 @@ def _check_registry_invariants(root, layout=None, *, portable=False):
             except (OSError, ValueError, json.JSONDecodeError) as exc:
                 errors.append(f"MECHANISM_REGISTRY_V0.1.json invalid: {exc}")
     else:
+        if (root / "pyproject.toml").is_file():
+            root_lic = root / "LICENSE"
+            if not (root_lic.exists() or root_lic.is_symlink()):
+                errors.append("ROOT_LICENSE_MISSING: missing root LICENSE file")
+            else:
+                try:
+                    root_spdx = catalog._classify_license_text(
+                        catalog._read_regular_license_text(root_lic, label="LICENSE"),
+                        "LICENSE",
+                    )
+                    if root_spdx not in catalog.APPROVED_OSS_LICENSES:
+                        errors.append(f"ROOT_LICENSE_INVALID: {root_spdx}")
+                except ValueError as exc:
+                    errors.append(str(exc))
         if (root / layout.curated_sources_path).is_file():
             try:
                 load_curated_sources(root)
@@ -707,15 +721,23 @@ _SECRET_KEY_NAME_RE = re.compile(r"(?i)^(?:api[_-]?key|secret[_-]?key|access[_-]
 _JSON_SECRET_VAL_RE = re.compile(r"^[A-Za-z0-9_\-+/=]{12,}$")
 
 
-def _iter_json_items(node, key_hint=None):
-    if isinstance(node, dict):
-        for k, v in node.items():
-            yield from _iter_json_items(v, key_hint=str(k))
-    elif isinstance(node, list):
-        for item in node:
-            yield from _iter_json_items(item, key_hint=key_hint)
-    elif isinstance(node, str):
-        yield key_hint, node
+_MAX_JSON_SCAN_DEPTH = 256
+
+
+def _iter_json_items(node, key_hint=None, *, max_depth=_MAX_JSON_SCAN_DEPTH):
+    stack = [(node, key_hint, 0)]
+    while stack:
+        cur, hint, depth = stack.pop()
+        if depth > max_depth:
+            raise RecursionError("JSON nesting exceeds maximum scan depth")
+        if isinstance(cur, dict):
+            for k, v in reversed(list(cur.items())):
+                stack.append((v, str(k), depth + 1))
+        elif isinstance(cur, list):
+            for item in reversed(cur):
+                stack.append((item, hint, depth + 1))
+        elif isinstance(cur, str):
+            yield hint, cur
 
 
 _ONBOARDING_PROJECTIONS = (
@@ -914,17 +936,27 @@ def scan_text_for_leaks(
             oss_private_re = loaded_private
 
     parsed = None
+    json_items = None
+    json_recursion_error = False
     if is_json:
         try:
             parsed = json.loads(text)
+            json_items = list(_iter_json_items(parsed))
         except json.JSONDecodeError:
             parsed = None
+            json_items = None
+        except RecursionError:
+            parsed = None
+            json_items = None
+            json_recursion_error = True
 
     findings = []
+    if json_recursion_error:
+        findings.append("JSON_RECURSION_LIMIT: deeply nested JSON exceeded parser recursion limit")
     if check_secrets:
         secret_hit = _has_secret_leak(text)
-        if not secret_hit and parsed is not None:
-            for key, val in _iter_json_items(parsed):
+        if not secret_hit and json_items is not None:
+            for key, val in json_items:
                 if _has_secret_leak(val) or (
                     key
                     and _SECRET_KEY_NAME_RE.match(key)
@@ -943,8 +975,8 @@ def scan_text_for_leaks(
         leak_hits.extend(oss_private_re.findall(text))
     if check_domain and domain_re is not None:
         leak_hits.extend(domain_re.findall(text))
-    if parsed is not None and (check_home or (check_private and oss_private_re is not None) or (check_domain and domain_re is not None)):
-        for _, val in _iter_json_items(parsed):
+    if json_items is not None and (check_home or (check_private and oss_private_re is not None) or (check_domain and domain_re is not None)):
+        for _, val in json_items:
             if check_home:
                 leak_hits.extend(_real_home_path_hits(val))
             if check_private and oss_private_re is not None:
@@ -972,29 +1004,39 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
             "pyproject.toml",
             "wb.py",
             "docs/**/*.md",
+            "docs/assets/**/*.svg",
             "presets/**/*.md",
             "presets/**/*.json",
             ".agents/**/*.md",
             ".opencode/**/*.md",
             "src/**/*.py",
+            "tests/**/*.py",
             "config/*.json",
             "templates/**/PROJECT.json",
+            "templates/project-manifest.schema.json",
             "skills/**/*.md",
             *_OSS_SKILL_SCRIPT_GLOBS,
             "skills/curated_skill_sources.json",
+            "skills/registry/*.json",
             ".github/**/*",
         )
         home_patterns = secret_patterns
     else:
         secret_patterns = _L08_SECRET_PATTERNS + (
+            "03_CAPABILITY_ROUTING/tests/**/*.py",
             "04_PROJECT_FACTORY/presets/**/*.md",
             "04_PROJECT_FACTORY/presets/**/*.json",
+            "04_PROJECT_FACTORY/publishing/**/*.md",
+            "04_PROJECT_FACTORY/schemas/*.json",
             ".agents/**/*.md",
             ".opencode/**/*.md",
         )
         home_patterns = _L08_HOME_PATH_PATTERNS + (
+            "03_CAPABILITY_ROUTING/tests/**/*.py",
             "04_PROJECT_FACTORY/presets/**/*.md",
             "04_PROJECT_FACTORY/presets/**/*.json",
+            "04_PROJECT_FACTORY/publishing/**/*.md",
+            "04_PROJECT_FACTORY/schemas/*.json",
             ".agents/**/*.md",
             ".opencode/**/*.md",
         )
@@ -1056,6 +1098,8 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
             elif hit.startswith("LEAK_MATCH:"):
                 detail = hit.removeprefix("LEAK_MATCH: ")
                 findings.append(f"HOME_PATH_LEAK [{rel}]: {detail}")
+            elif hit.startswith("JSON_RECURSION_LIMIT:"):
+                findings.append(f"UNREADABLE_JSON [{rel}]: deeply nested JSON exceeded parser recursion limit")
 
     if (root / ".git").exists():
         try:
@@ -1091,6 +1135,14 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
                                 dir_prefixes[folded_prefix] = prefix
                     for rel in paths:
                         folded = rel.casefold()
+                        if folded.endswith(".local.json"):
+                            findings.append(f"TRACKED_LOCAL_ONLY_FILE: {rel}")
+                        elif layout.mode == "oss" and (
+                            folded == "config/private_leak_rules.json"
+                            or (folded.startswith("skills/local_catalog/") and not folded.endswith("/.gitkeep"))
+                            or (folded.startswith("workspaces/") and not folded.endswith("/.gitkeep"))
+                        ):
+                            findings.append(f"TRACKED_LOCAL_ONLY_FILE: {rel}")
                         prior = seen.get(folded)
                         if prior is not None and prior != rel:
                             findings.append(f"CASE_COLLISION: {prior} <-> {rel}")

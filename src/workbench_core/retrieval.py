@@ -26,10 +26,28 @@ _NEGATION_SPAN_RE = re.compile(
     r",\s*(?:only|then|instead|still|just|also|check|verify|validate|test|run|build|create|write|read|edit|update|"
     r"design|route|find|search|load|inspect|analyze|audit|review|summarize|summarise|translate|convert|export|import|"
     r"sync|deploy|package|release|debug|fix|implement|generate|extract|parse|format|refactor|optimize|scan|list|show|"
-    r"compare|merge|archive|record|use|keep|preserve|dịch|tóm|kiểm|tạo|viết|đọc|sửa|chạy|tìm|quét|xuất|nhập|đồng|"
+    r"compare|merge|archive|record|use|keep|preserve|harden|dịch|tóm|kiểm|tạo|viết|đọc|sửa|chạy|tìm|quét|xuất|nhập|đồng|"
     r"gộp|lưu|giữ|phân|đánh|soát|thiết|triển)\b|"
+    r",\s*(?:(?!(?:[^,.;:!?\n]*(?:,\s*)?\b(?:and|or|nor|và|hay|hoặc)\b))|"
+    r"(?=[^,.;:!?\n]*\b(?:is|are|was|were|be|has|have|had|do|does|did|can|could|should|must|will|would|may|might|"
+    r"pass|passes|passed|build|builds|built|run|runs|work|works|keep|keeps|stay|stays|succeed|succeeds|remain|remains|"
+    r"use|uses|need|needs|support|supports|require|requires|allow|allows|make|makes|enforce|enforces)\b))|"
     r"[.;:!?\n])).)*"
 )
+_PRESERVE_TRAILING_S = frozenset({
+    "this", "thus", "plus", "less", "pass", "mass", "loss", "boss",
+    "does", "goes", "was", "has", "yes", "ios", "aws", "gcs", "rds",
+    "k8s", "lfs", "tls", "dns", "cors", "saas", "bias", "canvas", "alias", "atlas",
+    "series", "species", "news",
+})
+_ACRONYM_PLURALS = {
+    "apis": "api",
+    "urls": "url",
+    "uris": "uri",
+    "clis": "cli",
+    "sdks": "sdk",
+}
+_IE_PLURALS = frozenset({"cookies", "movies", "proxies", "brownies", "binaries"}) - {"proxies", "binaries"}
 _ES_ENDINGS = ("ches", "shes", "xes", "ses", "zes")
 _DEDUPE_CONSONANTS = frozenset("bdgmnprt")
 _SILENT_E_ROOTS = frozenset({
@@ -66,7 +84,17 @@ def _restore_silent_e(root, *, deduped=False):
 
 
 def _stem(word):
-    if len(word) <= 4 or not word.isascii():
+    if len(word) < 4 or not word.isascii():
+        return word
+    if word in _PRESERVE_TRAILING_S:
+        return word
+    if word in _ACRONYM_PLURALS:
+        return _ACRONYM_PLURALS[word]
+    if word in _IE_PLURALS:
+        return word[:-1]
+    if len(word) == 4:
+        if word.endswith("s") and not word.endswith(("ss", "us", "is", "as")):
+            return word[:-1]
         return word
     if word.endswith("ies") and len(word) > 5:
         return word[:-3] + "y"
@@ -90,7 +118,7 @@ def _stem(word):
                 return _restore_silent_e(root, deduped=deduped)
     if word.endswith(_ES_ENDINGS) and len(word) >= 6:
         return word[:-2]
-    if word.endswith("s") and not word.endswith(("ss", "us", "is")) and len(word) >= 5:
+    if word.endswith("s") and not word.endswith(("ss", "us", "is", "as")) and len(word) >= 5:
         return word[:-1]
     return word
 
@@ -105,7 +133,8 @@ def words(value):
 
 
 def positive_query(query):
-    normalized = _NEGATION_PARENTHETICAL_RE.sub(r"\1 ", query or "")
+    nfkc = unicodedata.normalize("NFKC", query or "")
+    normalized = _NEGATION_PARENTHETICAL_RE.sub(r"\1 ", nfkc)
     return _NEGATION_SPAN_RE.sub(" ", normalized)
 
 

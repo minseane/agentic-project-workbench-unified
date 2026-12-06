@@ -121,3 +121,4 @@
   4. Regression & QA Funnel (Tier 0 mandatory -> Tier 1 -> surgical Tier 2)
   5. Register, 3-Surface Docs & `_project/state.md` Sync
   6. Release / Handoff in plain user prose (`vibe | balanced | expert`) ending with **`DONE / UNTESTED / NEEDS INPUT`**
+- **3-Level `W5` Escalation:** Keep shipped `deliverables/v1` frozen and use `project reopen <id> --mode <micro_fix|mini_loop|sub_w1_recon|sub_w4_audit|full_v2_upgrade>` whenever post-release scope needs Delta Recon, Deep Audit, or a causally locked `v2` upgrade.

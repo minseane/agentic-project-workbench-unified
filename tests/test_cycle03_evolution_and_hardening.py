@@ -89,7 +89,7 @@ def _make_minimal_oss(root: Path):
     tpl_src = ROOT / LAYOUT.templates_dir / "software-tool/PROJECT.json"
     (root / "templates/software-tool/PROJECT.json").write_bytes(tpl_src.read_bytes())
     (root / "skills/core/demo/SKILL.md").write_text(
-        "---\nname: demo\ndescription: Demo core skill\nlicense: AGPL-3.0\n---\nBody\n",
+        "---\nname: demo\ndescription: Demo core skill\nlicense: MIT\n---\nBody\n",
         encoding="utf-8",
     )
     (root / "skills/third-party/demo-pack/LICENSE").write_text(MIT_TEXT, encoding="utf-8")
@@ -771,7 +771,7 @@ class Cycle03EvolutionAndHardeningTests(unittest.TestCase):
                 factory.create(
                     manifest,
                     pdp_id="software-tool",
-                    borrowed_mixins=["research:source_inventory", "automation:dry_run", "desktop-web-app:ui_state_matrix"],
+                    borrowed_mixins=["research:source_inventory", "automation:dry_run_idempotency", "desktop-web-app:ui_state_matrix"],
                 )
             with self.assertRaisesRegex(ValueError, "cannot borrow from its own primary"):
                 factory.create(

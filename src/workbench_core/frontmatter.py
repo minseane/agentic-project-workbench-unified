@@ -59,15 +59,21 @@ _MAX_FRONTMATTER_BYTES = 65536
 def parse(data):
     result = dict.fromkeys(FIELDS)
     issues = result["issues"] = []
-    head_bytes = b"\n".join(data.splitlines()[:258])[:_MAX_FRONTMATTER_BYTES]
-    lines = head_bytes.decode("utf-8-sig").splitlines()
-    if not lines or lines[0].strip() != "---":
+    raw_lines = data.splitlines()[:258]
+    if raw_lines and raw_lines[0].startswith(b"\xef\xbb\xbf"):
+        raw_lines[0] = raw_lines[0][3:]
+    if not raw_lines or raw_lines[0].strip() != b"---":
         issues.append("no_frontmatter")
     else:
-        end = next((i for i, line in enumerate(lines[1:257], 1) if line.rstrip() == "---"), None)
+        end = next((i for i, line in enumerate(raw_lines[1:257], 1) if line.rstrip() == b"---"), None)
         if end is None:
             issues.append("unclosed")
         else:
+            fm_bytes = b"\n".join(raw_lines[:end + 1])
+            if len(fm_bytes) > _MAX_FRONTMATTER_BYTES:
+                issues.append("unclosed")
+                return result
+            lines = fm_bytes.decode("utf-8").splitlines()
             seen = set()
             i = 1
             while i < end:

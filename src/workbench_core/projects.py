@@ -62,6 +62,15 @@ MAX_BORROWED_MIXINS = 2
 _MIXIN_SPEC_RE = re.compile(
     r"^(software-tool|desktop-web-app|automation|research|domain-workflow):([a-z0-9][a-z0-9_-]{1,47})\Z"
 )
+APPROVED_BORROWED_MIXINS = frozenset({
+    "research:source_inventory",
+    "research:claim_audit",
+    "software-tool:contract_regression",
+    "software-tool:tdd_seam",
+    "desktop-web-app:ui_state_matrix",
+    "automation:dry_run_idempotency",
+    "domain-workflow:posted_lineage_lock",
+})
 W5_SUBLOOP_REL = "_project/w5_subloop.json"
 W5_SUBLOOP_LOCK = "state/.w5-subloop.lock"
 VALID_W5_SUBLOOP_MODES = ("micro_fix", "mini_loop", "sub_w1_recon", "sub_w4_audit", "full_v2_upgrade")
@@ -89,6 +98,11 @@ def normalize_borrowed_mixins(mixins, *, primary_type):
         if src_preset == primary_type:
             raise ValueError(
                 f"borrowed mixin {item!r} cannot borrow from its own primary project_type {primary_type!r}"
+            )
+        if item not in APPROVED_BORROWED_MIXINS:
+            valid_for_src = sorted(m for m in APPROVED_BORROWED_MIXINS if m.startswith(src_preset + ":"))
+            raise ValueError(
+                f"unknown borrowed mixin {item!r}; approved primitives for {src_preset!r}: {', '.join(valid_for_src)}"
             )
         if item in seen:
             raise ValueError(f"duplicate borrowed mixin: {item!r}")
@@ -176,7 +190,10 @@ def memory_pointer(value):
 def evidence_path(path):
     path = branch_relative(path)
     if (SENSITIVE.search(path) or re.search(
-        r"(?i)(?:^|/)(?:\.(?:env|git|codex|aws)|auth|credentials?|tokens?|passwords?|passwd|secrets?(?:\.json)?|id_rsa)(?:[./]|$)|\.(?:pem|key)$",
+        r"(?i)(?:^|/)(?:\.(?:env(?:\.[^/]+)?|git|codex|claude|aws|ssh|npmrc|pypirc|netrc|htpasswd)|"
+        r"(?:credentials?|passwords?|passwd|shadow|secrets?)(?:\.[a-z0-9]+)?|"
+        r"client_secret[^/]*|id_(?:rsa|dsa|ecdsa|ed25519))(?:/|$)|"
+        r"\.(?:pem|key|p12|pfx|kdbx|jks)$",
         path,
     )):
         raise ValueError("evidence path may contain credentials")
@@ -255,6 +272,7 @@ class WorkspaceLockToken:
     owner_pid: int
     active: bool
     _seal: object
+    shared: bool = False
 
 
 def _path_overlap_ci(first, second):
@@ -300,14 +318,14 @@ def _no_authorization_required(path):
 
 
 @contextmanager
-def workspace_lock(root, rel, authorize=_no_authorization_required):
+def workspace_lock(root, rel, authorize=_no_authorization_required, *, shared=False):
     root_path = Path(root).resolve(strict=True)
     lock_rel = branch_relative(rel)
     authorize(lock_rel)
-    with confined(root_path, lock_rel).open("a+b", buffering=0) as stream, _lock(stream):
+    with confined(root_path, lock_rel).open("a+b", buffering=0) as stream, _lock(stream, shared=shared):
         if not os.path.samestat(os.fstat(stream.fileno()), confined(root_path, lock_rel).lstat()):
             raise ValueError("workspace lock changed")
-        token = WorkspaceLockToken(root_path, lock_rel, os.getpid(), True, _LOCK_SEAL)
+        token = WorkspaceLockToken(root_path, lock_rel, os.getpid(), True, _LOCK_SEAL, shared=bool(shared))
         try:
             yield token
         finally:
@@ -318,7 +336,7 @@ def write_data(root, rel, value, authorize=_no_authorization_required, *, lock_t
     """Publish one JSON document while holding its exact matching workspace lock."""
     root_path = Path(root).resolve(strict=True)
     if (not isinstance(lock_token, WorkspaceLockToken) or lock_token._seal is not _LOCK_SEAL
-            or not lock_token.active or lock_token.owner_pid != os.getpid()
+            or not lock_token.active or lock_token.shared or lock_token.owner_pid != os.getpid()
             or lock_token.root != root_path
             or lock_token.rel not in _expected_write_locks(rel, new=new, root=root_path)):
         raise ValueError("write_data requires an active matching workspace_lock token")
@@ -355,7 +373,7 @@ def write_data(root, rel, value, authorize=_no_authorization_required, *, lock_t
         if not new:
             atomic_replace_with_retry(staged, destination, replace_fn=os.replace)
         elif os.name == "nt":
-            os.rename(staged, destination)
+            atomic_replace_with_retry(staged, destination, replace_fn=os.rename)
         else:
             os.link(staged, destination)
             staged.unlink()
@@ -403,9 +421,12 @@ class ProjectManifest:
 
     @classmethod
     def from_dict(cls, data):
-        if not isinstance(data, dict) or set(data) != {field.name for field in fields(cls)}:
+        all_fields = {field.name for field in fields(cls)}
+        required_fields = all_fields - {"memory_ref"}
+        if not isinstance(data, dict) or not (required_fields <= set(data) <= all_fields):
             raise ValueError("project manifest fields differ from schema")
-        return cls(**data)
+        normalized = {"memory_ref": None, **data}
+        return cls(**normalized)
 
 
 def _lookup_unique_pdp_entry(presets, pdp_id):
@@ -512,7 +533,7 @@ def _atomic_replace_bytes(target_path: Path, data: bytes):
             tmp_path.unlink(missing_ok=True)
             raise
     try:
-        os.replace(tmp_path, target_path)
+        atomic_replace_with_retry(tmp_path, target_path, replace_fn=os.replace)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
@@ -817,6 +838,18 @@ class ProjectFactory:
                 f"READY check failed: {state_rel} lacks substantive project state beyond template headers"
             )
 
+    def _validate_ready_recon(self, manifest, recon_rel, recon_text):
+        if not recon_text.strip() or _TEMPLATE_TOKEN_RE.search(recon_text) or "[[FILL:" in recon_text:
+            raise ValueError(f"READY check failed: {recon_rel} is empty or contains unresolved placeholders")
+        if (
+            recon_text.replace("\r\n", "\n").strip()
+            == _initial_onboarding_recon_markdown(manifest).replace("\r\n", "\n").strip()
+        ):
+            raise ValueError(
+                f"READY check failed: {recon_rel} still contains only the untouched bootstrap skeleton; "
+                "record Stage 2 baseline, tooling matrix, and Layer-2 contract findings before project ready"
+            )
+
     def check_ready(self, project_id, contract, *, authorize_read=None, include_local=None):
         """Verify Stage 3 READY contract: valid PDP pin, approved gate2_ready, and updated _project/state.md."""
         pdp_result = self.check_pdp(project_id, authorize_read=authorize_read, include_local=include_local)
@@ -836,19 +869,47 @@ class ProjectFactory:
         )
         recon_rel = f"{self.projects_dir}/{project_id}/research/00_onboarding_recon.md"
         recon_path = confined(self.root, recon_rel)
-        if recon_path.exists():
+        if not recon_path.is_file():
+            raise ValueError(f"READY check failed: missing required onboarding recon file {recon_rel}")
+        if authorize_read is not None:
+            authorize_read(recon_rel)
+        recon_bytes, _ = stable_read(self.root, recon_rel)
+        recon_text = recon_bytes.decode("utf-8-sig")
+        self._validate_ready_recon(manifest, recon_rel, recon_text)
+        receipt_status = None
+        limitations_val = None
+        receipt_rel = f"{self.layout.qa_runs_dir}/{project_id}/stage3/READY_RECEIPT_{project_id}.json"
+        receipt_path = confined(self.root, receipt_rel)
+        if receipt_path.is_file():
+            can_read_rcpt = True
             if authorize_read is not None:
-                authorize_read(recon_rel)
-            recon_bytes, _ = stable_read(self.root, recon_rel)
-            recon_text = recon_bytes.decode("utf-8-sig")
-            if not recon_text.strip() or _TEMPLATE_TOKEN_RE.search(recon_text) or "[[FILL:" in recon_text:
-                raise ValueError(f"READY check failed: {recon_rel} is empty or contains unresolved placeholders")
-        return pdp_result, {
+                try:
+                    authorize_read(receipt_rel)
+                except ValueError:
+                    can_read_rcpt = False
+            if can_read_rcpt:
+                rcpt_bytes, _ = stable_read(self.root, receipt_rel)
+                rcpt_obj = strict_json_loads(rcpt_bytes.decode("utf-8-sig"))
+                if isinstance(rcpt_obj, dict):
+                    rcpt_payload = {k: v for k, v in rcpt_obj.items() if k != "hash"}
+                    if (
+                        rcpt_obj.get("hash") == record_hash(rcpt_payload)
+                        and rcpt_obj.get("project_id") == project_id
+                        and rcpt_obj.get("status") in {"READY", "READY_WITH_LIMITATIONS"}
+                    ):
+                        receipt_status = rcpt_obj["status"]
+                        limitations_val = rcpt_obj.get("limitations")
+        ready_info = {
             "status": "READY",
             "gate2_ready": gate2,
             "state_file": state_rel,
             "state_updated": True,
         }
+        if receipt_status is not None:
+            ready_info["receipt_status"] = receipt_status
+        if limitations_val is not None:
+            ready_info["limitations"] = limitations_val
+        return pdp_result, ready_info
 
     def mark_ready(
         self,
@@ -892,6 +953,7 @@ class ProjectFactory:
         state_rel = f"{prefix}/_project/state.md"
         recon_rel = f"{prefix}/research/00_onboarding_recon.md"
         pdp_rel = f"{prefix}/_project/pdp.json"
+        lifecycle_lock_rel = f"{prefix}/{LIFECYCLE_LOCK}"
         ready_lock_rel = f"{prefix}/state/.ready.lock"
         orig_job_bytes, _ = stable_read(self.root, norm_job_rel)
         job_obj = strict_json_loads(orig_job_bytes.decode("utf-8-sig"))
@@ -903,9 +965,12 @@ class ProjectFactory:
         )
         if not orig_contract.allows(ready_lock_rel, write=True, gate=lock_gate):
             raise ValueError(f"JOB does not allow acquiring readiness lock at {ready_lock_rel}")
+        if not orig_contract.allows(lifecycle_lock_rel, write=True, gate=lock_gate):
+            raise ValueError(f"JOB does not allow acquiring lifecycle lock at {lifecycle_lock_rel}")
         confined(self.root, f"{prefix}/state").mkdir(parents=True, exist_ok=True)
 
-        with workspace_lock(self.root, ready_lock_rel):
+        with workspace_lock(self.root, lifecycle_lock_rel) as lc_token, \
+                workspace_lock(self.root, ready_lock_rel):
             manifest = self.ensure_active(project_id)
             if authorize_read is not None:
                 authorize_read(state_rel)
@@ -1014,20 +1079,15 @@ class ProjectFactory:
             self.check_pdp(project_id, authorize_read=authorize_read, include_local=include_local)
 
             cp_files = ["_project/state.md"]
-            if confined(self.root, recon_rel).exists():
-                if authorize_read is not None:
-                    authorize_read(recon_rel)
-                recon_bytes, _ = stable_read(self.root, recon_rel)
-                recon_text = recon_bytes.decode("utf-8-sig")
-                if not recon_text.strip() or _TEMPLATE_TOKEN_RE.search(recon_text) or "[[FILL:" in recon_text:
-                    raise ValueError(f"READY check failed: {recon_rel} is empty or contains unresolved placeholders")
-                if (recon_text.replace("\r\n", "\n").strip()
-                        == _initial_onboarding_recon_markdown(manifest).replace("\r\n", "\n").strip()):
-                    raise ValueError(
-                        f"READY check failed: {recon_rel} still contains only the untouched bootstrap skeleton; "
-                        "record Stage 2 baseline, tooling matrix, and Layer-2 contract findings before project ready"
-                    )
-                cp_files.append("research/00_onboarding_recon.md")
+            recon_target = confined(self.root, recon_rel)
+            if not recon_target.is_file():
+                raise ValueError(f"READY check failed: missing required onboarding recon file {recon_rel}")
+            if authorize_read is not None:
+                authorize_read(recon_rel)
+            recon_bytes, _ = stable_read(self.root, recon_rel)
+            recon_text = recon_bytes.decode("utf-8-sig")
+            self._validate_ready_recon(manifest, recon_rel, recon_text)
+            cp_files.append("research/00_onboarding_recon.md")
             if confined(self.root, pdp_rel).exists():
                 cp_files.append("_project/pdp.json")
 
@@ -1070,7 +1130,12 @@ class ProjectFactory:
                         ValueError(f"JOB does not allow checkpoint read: {p}")
                     ),
                 )
-                cp_record = cp_store.create(candidate_contract.scope, summary=cp_summary, files=cp_files)
+                cp_record = cp_store.create(
+                    candidate_contract.scope,
+                    summary=cp_summary,
+                    files=cp_files,
+                    _lifecycle_lock_token=lc_token,
+                )
                 created_cp_rel = f"{prefix}/state/checkpoints/{candidate_contract.scope}/{cp_record['checkpoint_id']}.json"
 
                 receipt_payload = {
@@ -1094,7 +1159,7 @@ class ProjectFactory:
                         stream.write(json_bytes(receipt_doc))
                         stream.flush()
                         os.fsync(stream.fileno())
-                    os.replace(receipt_tmp, receipt_target)
+                    atomic_replace_with_retry(receipt_tmp, receipt_target, replace_fn=os.replace)
                     wrote_receipt = True
                 finally:
                     if receipt_tmp.exists():
@@ -1122,8 +1187,7 @@ class ProjectFactory:
                 if wrote_receipt:
                     receipt_target.unlink(missing_ok=True)
                 if created_cp_rel is not None:
-                    with workspace_lock(self.root, f"{prefix}/{LIFECYCLE_LOCK}"), \
-                            workspace_lock(self.root, f"{prefix}/{CHECKPOINT_LOCK}"):
+                    with workspace_lock(self.root, f"{prefix}/{CHECKPOINT_LOCK}"):
                         cp_path = confined(self.root, created_cp_rel)
                         if cp_path.exists() and not cp_path.is_symlink() and not is_junction(cp_path):
                             siblings = sorted(p.name for p in cp_path.parent.iterdir() if p.name.endswith(".json"))
@@ -1332,14 +1396,32 @@ class ProjectFactory:
             re.IGNORECASE,
         )
         w3_val_re = re.compile(r"^(?:W3|W3_BUILD|BUILD_W3)\b", re.IGNORECASE)
+        in_fence = False
+        fence_char = None
+        fence_len = 0
+        fence_re = re.compile(r"^(`{3,}|~{3,})(.*)$")
         for raw_line in text.splitlines():
-            clean = raw_line.strip()
-            clean = re.sub(r"^#+\s*", "", clean)
+            stripped = raw_line.strip()
+            fm = fence_re.match(stripped)
+            if fm:
+                marker, rest = fm.group(1), fm.group(2)
+                if not in_fence:
+                    in_fence = True
+                    fence_char = marker[0]
+                    fence_len = len(marker)
+                elif marker[0] == fence_char and len(marker) >= fence_len and not rest.strip():
+                    in_fence = False
+                    fence_char = None
+                    fence_len = 0
+                continue
+            if in_fence:
+                continue
+            clean = re.sub(r"^#+\s*", "", stripped)
             clean = re.sub(r"^[-*+]\s+", "", clean)
             clean = clean.replace("**", "").replace("__", "").replace("`", "").strip()
             match = stage_re.match(clean)
-            if match and w3_val_re.match(match.group(1).strip()):
-                return True
+            if match:
+                return bool(w3_val_re.match(match.group(1).strip()))
         return False
 
     def requires_w5_upgrade_plan_lock(self, project_id):
@@ -1431,7 +1513,7 @@ class ProjectFactory:
                         "W5 Nested Regression BLOCKED: active full_v2_upgrade cannot be replaced or downgraded "
                         "before Sub-W2 'project lock-plan' succeeds (pass --abort to explicitly cancel)"
                     ) from exc
-            merged_by_ci = {}
+            merged_by_ci = {"deliverables/v1": "deliverables/v1"}
             for frel in [*(existing["frozen_deliverables"] if existing is not None else []), *requested_frozen]:
                 key = frel.casefold()
                 if key not in merged_by_ci:
@@ -1503,6 +1585,56 @@ class ProjectFactory:
                         "W5 Nested Regression BLOCKED: cannot close unfinished full_v2_upgrade "
                         "without verified Sub-W2 plan_lock (pass --abort to explicitly cancel)"
                     ) from exc
+                target_rel = existing["target_deliverable"]
+                target_path = self.resolve_project_path(project_id, target_rel)
+                populated = False
+                if target_path.exists() or target_path.is_symlink():
+                    t_stat = target_path.lstat()
+                    if (
+                        target_path.is_symlink()
+                        or stat.S_ISLNK(t_stat.st_mode)
+                        or is_junction(target_path)
+                        or bool(getattr(t_stat, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+                    ):
+                        raise ValueError(
+                            f"W5 Nested Regression BLOCKED: target_deliverable {target_rel!r} cannot be a symlink or reparse point"
+                        )
+                    if stat.S_ISREG(t_stat.st_mode):
+                        populated = True
+                    elif stat.S_ISDIR(t_stat.st_mode):
+                        for dirpath, dirnames, filenames in os.walk(target_path, followlinks=False):
+                            cur_dir = Path(dirpath)
+                            for dname in dirnames:
+                                dpath = cur_dir / dname
+                                dstat = dpath.lstat()
+                                if (
+                                    dpath.is_symlink()
+                                    or stat.S_ISLNK(dstat.st_mode)
+                                    or is_junction(dpath)
+                                    or bool(getattr(dstat, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+                                ):
+                                    raise ValueError(
+                                        f"W5 Nested Regression BLOCKED: target_deliverable {target_rel!r} contains symlink or reparse directory"
+                                    )
+                            for fname in filenames:
+                                fpath = cur_dir / fname
+                                fstat = fpath.lstat()
+                                if (
+                                    fpath.is_symlink()
+                                    or stat.S_ISLNK(fstat.st_mode)
+                                    or is_junction(fpath)
+                                    or bool(getattr(fstat, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+                                ):
+                                    raise ValueError(
+                                        f"W5 Nested Regression BLOCKED: target_deliverable {target_rel!r} contains symlink or reparse file"
+                                    )
+                                if stat.S_ISREG(fstat.st_mode):
+                                    populated = True
+                if not populated:
+                    raise ValueError(
+                        f"W5 Nested Regression BLOCKED: cannot close full_v2_upgrade before "
+                        f"target_deliverable {target_rel!r} is populated (integrate deliverables first or pass --abort)"
+                    )
             payload = {
                 "schema_version": 1,
                 "project_id": project_id,
@@ -1642,6 +1774,7 @@ class ProjectFactory:
                 if (not isinstance(_lock_token, WorkspaceLockToken)
                         or _lock_token._seal is not _LOCK_SEAL
                         or not _lock_token.active
+                        or _lock_token.shared
                         or _lock_token.owner_pid != os.getpid()
                         or _lock_token.root != self.root
                         or _lock_token.rel != branch_relative(lock)):

@@ -45,12 +45,13 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
     def test_oss_skill_catalog_counts_and_permissive_licenses(self):
         counts = catalog.validate_oss(ROOT)
         self.assertEqual(counts["core"], 3)
-        self.assertEqual(counts["third_party"], 92)
-        self.assertEqual(counts["canonical"], 95)
+        self.assertEqual(counts["third_party"], 83)
+        self.assertEqual(counts["canonical"], 86)
         self.assertEqual(counts["active"], counts["canonical"])
 
         root_lic = (ROOT / "LICENSE").read_text(encoding="utf-8-sig")
-        self.assertIn("GNU AFFERO GENERAL PUBLIC LICENSE", root_lic)
+        self.assertIn("MIT License", root_lic)
+        self.assertIn("Copyright (c) 2026 Minsea", root_lic)
 
         compact = ROOT / catalog.OSS_COMPACT_REGISTRY
         self.assertTrue(compact.is_file())
@@ -59,7 +60,7 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
         expected_packs = {
             "obra-superpowers": ("MIT", 15),
             "mattpocock-skills": ("MIT", 15),
-            "everything-claude-code": ("MIT", 21),
+            "everything-claude-code": ("MIT", 20),
             "context-engineering-skills": ("MIT", 11),
             "gstack": ("MIT", 5),
             "tronghieu-agent-skills": ("MIT", 4),
@@ -69,8 +70,6 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
             "poka-yoke": ("MIT", 1),
             "anthropic-skills": ("Apache-2.0", 3),
             "openai-skills": ("Apache-2.0", 1),
-            "basic-memory": ("AGPL-3.0", 7),
-            "tracecat-skills": ("AGPL-3.0", 1),
         }
         tp_dir = ROOT / "skills/third-party"
         packs = [p for p in sorted(tp_dir.iterdir()) if p.is_dir()]
@@ -97,12 +96,21 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
             (gpl_dir / "LICENSE").write_text(
                 "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\nTERMS AND CONDITIONS", encoding="utf-8"
             )
-            self.assertEqual(catalog.verify_upstream_license(gpl_dir)[0], "GPL-3.0")
+            with self.assertRaisesRegex(ValueError, "disallowed copyleft"):
+                catalog.verify_upstream_license(gpl_dir)
+
+            agpl_dir = tmp / "agpl-pack"
+            agpl_dir.mkdir()
+            (agpl_dir / "LICENSE").write_text(
+                "GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3, 19 November 2007\nTERMS AND CONDITIONS", encoding="utf-8"
+            )
+            with self.assertRaisesRegex(ValueError, "disallowed copyleft"):
+                catalog.verify_upstream_license(agpl_dir)
 
             stub_mit = tmp / "stub-mit"
             stub_mit.mkdir()
             (stub_mit / "LICENSE").write_text("MIT License", encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "missing approved OSS license"):
+            with self.assertRaisesRegex(ValueError, "missing approved OSS permissive license"):
                 catalog.verify_upstream_license(stub_mit)
 
             nested_conflict = tmp / "nested-conflict"
@@ -112,7 +120,8 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
                 encoding="utf-8",
             )
             (nested_conflict / "sub/LICENSE").write_text(
-                "GNU GENERAL PUBLIC LICENSE\nVersion 3, 29 June 2007\nTERMS AND CONDITIONS",
+                "Redistribution and use in source and binary forms, with or without modification.\n"
+                "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS.",
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ValueError, "conflicting nested license"):
@@ -374,7 +383,7 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
                 (ROOT / "skills/curated_skill_sources.json").read_bytes()
             )
             inj_payload = (
-                "---\nname: inj\ndescription: Injection non-execution check\nlicense: AGPL-3.0\n---\n"
+                "---\nname: inj\ndescription: Injection non-execution check\nlicense: MIT\n---\n"
                 "$(echo pwned > evil.txt)\n"
             )
             (oss / "skills/core/inj/SKILL.md").write_bytes(inj_payload.encode("utf-8"))

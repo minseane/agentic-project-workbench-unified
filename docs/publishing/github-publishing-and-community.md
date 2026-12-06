@@ -7,7 +7,7 @@
 ## 1. Repository Settings & Front-Page Setup
 
 Before announcing a public repository or cutting a release:
-1. **About & Topics (`Tags`):** Set a concise user-facing description (< 200 chars), homepage/docs URL if applicable, and **8–15 accurate lowercase Topics** covering architecture, language, AI tools, QA, and license (e.g., `ai-agents`, `agentic-workflow`, `python`, `zero-dependencies`, `qa-automation`, `claude-code`, `codex`, `cursor`, `agplv3`).
+1. **About & Topics (`Tags`):** Set a concise user-facing description (< 200 chars), homepage/docs URL if applicable, and **8–15 accurate lowercase Topics** covering architecture, language, AI tools, QA, and license (e.g., `ai-agents`, `agentic-workflow`, `python`, `zero-dependencies`, `qa-automation`, `claude-code`, `codex`, `cursor`, `mit`).
 2. **Governance & Community Files:** Keep root `LICENSE`, `THIRD_PARTY_LICENSES.md`, `SECURITY.md`, `CONTRIBUTING.md`, `UPGRADE.md`, and `.github/ISSUE_TEMPLATE/` current.
 3. **Human-First README Discipline (3-Surface Rule):**
    - Root `README.md` (and optional `docs/readme.vi.md`) speaks strictly to **GitHub visitors**: core pain solved, 5-phase workflow overview (`PDL-5W`), `< 60s` Quick Start, presets, CLI summary, two-way upgrade/contribute paths, and FAQ.
@@ -41,9 +41,9 @@ Follow **Epoch-Locked Pragmatic SemVer** (`vX.Y.Z`) to prevent version inflation
 3. **Generate Clean Deterministic Release ZIP + SHA-256:**
    Never zip `.git/`, `__pycache__/`, `workspaces/`, `*.local.json`, or raw temporary directories. Build from `git archive` (or allowlisted filtered copy):
    ```bash
-   git archive --format=zip --prefix=agent-workbench-vX.Y.Z/ -o agent-workbench-vX.Y.Z.zip vX.Y.Z
+   git archive --format=zip --prefix=agentic-project-workbench-unified-vX.Y.Z/ -o agentic-project-workbench-unified-vX.Y.Z.zip vX.Y.Z
    ```
-   Compute and record the archive SHA-256 (`sha256sum` / `Get-FileHash -Algorithm SHA256`), then attach both the `.zip` and `.sha256` to the GitHub Release (`gh release create vX.Y.Z agent-workbench-vX.Y.Z.zip ...`) with plain `BEFORE -> AFTER` release notes.
+   Compute and record the archive SHA-256 (`sha256sum` / `Get-FileHash -Algorithm SHA256`), then attach both the `.zip` and `.sha256` to the GitHub Release (`gh release create vX.Y.Z agentic-project-workbench-unified-vX.Y.Z.zip ...`, or let `.github/workflows/release.yml` publish them automatically on tag push) with plain `BEFORE -> AFTER` release notes.
 
 ---
 
@@ -64,7 +64,7 @@ APWU is designed so upstream improvements flow smoothly **down to users** withou
 3. **PR Acceptance Bar:**
    - Pure Python `3.11–3.15` standard library (`dependencies = []`) for engine changes.
    - `>= 1` concrete regression test + clean `python -B wb.py --json verify-core --portable` pass.
-   - Any vendored skills carry verified compatible licenses (`MIT`, `Apache-2.0`, `BSD`, `GPL-3.0`, or `AGPL-3.0`), rebuilt via `build-registry`.
+   - Any vendored skills carry verified permissive compatible licenses (`MIT`, `Apache-2.0`, or `BSD`) with `0` mandatory `mcp:*` dependencies (**Zero-Orphan MCP-Skill Rule**), rebuilt via `build-registry`.
 
 ---
 

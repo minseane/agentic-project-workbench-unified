@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import struct
@@ -54,7 +55,7 @@ def _sanitize_archive_url(url):
     return urllib.parse.urlunsplit((parsed.scheme, host, parsed.path, "", ""))
 
 
-def _validate_archive_url(url, *, allow_codeload=False):
+def _validate_archive_url(url, *, allow_codeload=False, expected_repo=None):
     if not isinstance(url, str) or any(ch in _UNSAFE_URL_CHARS for ch in url):
         raise ValueError("unsafe archive URL")
     parsed = urllib.parse.urlsplit(url)
@@ -62,6 +63,13 @@ def _validate_archive_url(url, *, allow_codeload=False):
     allowed_hosts = _ALLOWED_REDIRECT_HOSTS if allow_codeload else {"github.com", "codeload.github.com"}
     if parsed.scheme != "https" or host not in allowed_hosts or parsed.port not in {None, 443}:
         raise ValueError("disallowed archive host or scheme")
+    if parsed.username is not None or parsed.password is not None or "@" in (parsed.netloc or ""):
+        raise ValueError("credentials/userinfo are forbidden in archive URL")
+    if expected_repo is not None:
+        clean_repo = expected_repo.strip().strip("/").lower()
+        norm_path = (parsed.path or "").lower()
+        if not norm_path.startswith(f"/{clean_repo}/"):
+            raise ValueError(f"archive URL path does not match curated repo {expected_repo!r}")
     return url
 
 
@@ -90,8 +98,23 @@ def load_curated_sources(root):
             raise ValueError(f"duplicate curated source id: {sid}")
         seen.add(sid)
         url = entry["url"].strip()
+        repo = entry["repo"].strip().strip("/")
+        if "/" not in repo or any(ch in _UNSAFE_URL_CHARS for ch in repo):
+            raise ValueError(f"invalid curated source repo: {sid}")
         if not url.startswith("https://github.com/") or any(ch in _UNSAFE_URL_CHARS for ch in url):
             raise ValueError(f"curated source URL must start with https://github.com/: {sid}")
+        parsed_url = urllib.parse.urlsplit(url)
+        if parsed_url.username is not None or parsed_url.password is not None or "@" in (parsed_url.netloc or ""):
+            raise ValueError(f"credentials/userinfo forbidden in curated source URL: {sid}")
+        url_path_norm = (parsed_url.path or "").lower().rstrip("/")
+        repo_prefix = f"/{repo.lower()}"
+        if not (
+            url_path_norm in {repo_prefix, f"{repo_prefix}.git"}
+            or url_path_norm.startswith(f"{repo_prefix}/")
+        ):
+            raise ValueError(f"curated source URL does not match repo {repo!r}: {sid}")
+        if "archive_url" in entry and entry["archive_url"] is not None:
+            _validate_archive_url(entry["archive_url"], expected_repo=repo)
         if "commit" in entry and entry["commit"] is not None:
             commit = entry["commit"]
             if not isinstance(commit, str) or not commit.strip() or any(ch in _UNSAFE_URL_CHARS for ch in commit):
@@ -121,10 +144,10 @@ def list_curated_sources(root):
 
 
 def _archive_url(entry):
+    repo = entry["repo"].strip().strip("/")
     explicit = entry.get("archive_url")
     if explicit is not None:
-        return _validate_archive_url(explicit)
-    repo = entry["repo"].strip().strip("/")
+        return _validate_archive_url(explicit, expected_repo=repo)
     ref = entry["ref"].strip()
     commit = (entry.get("commit") or "").strip()
     if any(ch in _UNSAFE_URL_CHARS for ch in repo + ref + commit) or "/" not in repo:
@@ -149,6 +172,42 @@ def _make_inherited_temp_dir(parent, prefix):
             return candidate
         except FileExistsError:
             continue
+
+
+def _rmtree_force_writable(path, *, ignore_errors=False):
+    """Remove a directory tree while clearing Windows read-only attributes on files/dirs."""
+    target = Path(path)
+    if not target.exists() and not target.is_symlink():
+        return
+
+    def _clear_ro(func, item_path, exc_info):
+        try:
+            os.chmod(item_path, stat.S_IWRITE | stat.S_IREAD)
+            func(item_path)
+        except OSError:
+            if not ignore_errors:
+                raise
+
+    try:
+        shutil.rmtree(target, onexc=_clear_ro)
+    except TypeError:
+        shutil.rmtree(target, onerror=_clear_ro)
+
+
+def _sweep_orphaned_sync_dirs(base_catalog, source_id):
+    pat = re.compile(rf"^\.sync-{len(source_id)}-{re.escape(source_id)}-[A-Za-z0-9_-]+$")
+    if not base_catalog.is_dir():
+        return
+    for child in sorted(base_catalog.iterdir()):
+        if not pat.fullmatch(child.name):
+            continue
+        if child.is_symlink() or is_junction(child) or not child.is_dir():
+            continue
+        marker = child / ".apwu_sync_staging"
+        has_marker = marker.is_file() and not marker.is_symlink() and not is_junction(marker)
+        if not has_marker and any(child.iterdir()):
+            continue
+        _rmtree_force_writable(child, ignore_errors=True)
 
 
 def _recover_orphaned_backup(backup_dir, target_dir):
@@ -250,17 +309,18 @@ def _precheck_zip_central_directory(zip_bytes, raw_entry_cap):
     loc_pos = eocd_pos - 20
     if loc_pos >= 0 and zip_bytes[loc_pos:loc_pos + 4] == b"PK\x06\x07":
         _z64_disk, z64_offset, _total_disks = struct.unpack_from("<IQI", zip_bytes, loc_pos + 4)
-        if z64_offset + 56 <= loc_pos and zip_bytes[z64_offset:z64_offset + 4] == b"PK\x06\x06":
-            _rec_sz, _vm, _vn, _d, _cdd, _de64, total_entries_64, cd_size_64, cd_offset_64 = struct.unpack_from(
-                "<QHHIIQQQQ", zip_bytes, z64_offset + 4
-            )
-            if total_entries_64 > raw_entry_cap:
-                raise ValueError(f"archive total entry count ({total_entries_64}) exceeds {raw_entry_cap} cap")
-            if cd_size_64 > total_len:
-                raise ValueError("invalid zip archive: zip64 central directory exceeds payload size")
-            eff_cd_size = cd_size_64
-            eff_cd_offset = cd_offset_64
-            expected_cd_end = z64_offset
+        if z64_offset + 56 > loc_pos or zip_bytes[z64_offset:z64_offset + 4] != b"PK\x06\x06":
+            raise ValueError("invalid zip archive: corrupt zip64 end of central directory locator")
+        _rec_sz, _vm, _vn, _d, _cdd, _de64, total_entries_64, cd_size_64, cd_offset_64 = struct.unpack_from(
+            "<QHHIIQQQQ", zip_bytes, z64_offset + 4
+        )
+        if total_entries_64 > raw_entry_cap:
+            raise ValueError(f"archive total entry count ({total_entries_64}) exceeds {raw_entry_cap} cap")
+        if cd_size_64 > total_len:
+            raise ValueError("invalid zip archive: zip64 central directory exceeds payload size")
+        eff_cd_size = cd_size_64
+        eff_cd_offset = cd_offset_64
+        expected_cd_end = z64_offset
     max_cd_bytes = min(total_len, 8 * 1024 * 1024)
     if eff_cd_size > max_cd_bytes or eff_cd_offset + eff_cd_size != expected_cd_end:
         raise ValueError("invalid zip archive: central directory bounds mismatch EOCD")
@@ -446,7 +506,7 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
         _recover_orphaned_backup(backup_dir, target_dir)
 
     opener = urlopen_fn or _default_urlopen
-    with opener(archive_url, timeout=30) as response:
+    with opener(safe_archive_url, timeout=30) as response:
         payload = response.read(_MAX_ARCHIVE_BYTES + 1)
     if len(payload) > _MAX_ARCHIVE_BYTES:
         raise ValueError(f"archive exceeds {_MAX_ARCHIVE_BYTES} byte limit")
@@ -457,10 +517,13 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
         raise ValueError(f"archive SHA-256 mismatch for {source_id}")
 
     with _confined_sync_lock(root_path, lock_rel):
-        # Re-check orphaned backup under the swap lock before mutating target_dir.
+        # Re-check orphaned backup and sweep prior crashed staging dirs under swap lock.
         _recover_orphaned_backup(backup_dir, target_dir)
+        _sweep_orphaned_sync_dirs(base_catalog, source_id)
 
-        staging_dir = _make_inherited_temp_dir(base_catalog, f".sync-{source_id}-")
+        staging_dir = _make_inherited_temp_dir(base_catalog, f".sync-{len(source_id)}-{source_id}-")
+        staging_marker = staging_dir / ".apwu_sync_staging"
+        staging_marker.write_bytes(b"")
         file_hashes = {}
         moved_backup = False
         try:
@@ -470,7 +533,7 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
                 max_total_bytes=_MAX_EXTRACTED_BYTES,
                 max_depth=_MAX_PATH_DEPTH,
                 strip_common_root=True,
-                reserved_names=("local_sync_manifest.json",),
+                reserved_names=("local_sync_manifest.json", ".apwu_sync_staging"),
             )
             for rel_posix, data in files.items():
                 dest = staging_dir.joinpath(*relative(rel_posix).parts)
@@ -497,15 +560,16 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
                 "files": dict(sorted(file_hashes.items())),
             }
             (staging_dir / "LOCAL_SYNC_MANIFEST.json").write_bytes(json_bytes(manifest))
+            staging_marker.unlink(missing_ok=True)
 
             if target_dir.exists():
                 if backup_dir.exists():
-                    shutil.rmtree(backup_dir)
+                    _rmtree_force_writable(backup_dir)
                 atomic_replace_with_retry(target_dir, backup_dir, replace_fn=os.replace)
                 moved_backup = True
             atomic_replace_with_retry(staging_dir, target_dir, replace_fn=os.replace)
             if moved_backup and backup_dir.exists():
-                shutil.rmtree(backup_dir, ignore_errors=True)
+                _rmtree_force_writable(backup_dir, ignore_errors=True)
         except Exception as exc:
             if moved_backup and backup_dir.exists() and not target_dir.exists():
                 try:
@@ -517,7 +581,7 @@ def sync_curated_source(root, source_id, *, dry_run=False, urlopen_fn=None):
             raise
         finally:
             if staging_dir.exists():
-                shutil.rmtree(staging_dir, ignore_errors=True)
+                _rmtree_force_writable(staging_dir, ignore_errors=True)
 
     return {
         "status": "SYNCED",

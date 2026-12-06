@@ -115,3 +115,4 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
   4. **Regression & QA Funnel:** Re-run Tier 0 (`lint` + `pytest`/`unittest`) + Tier 1 + surgical Tier 2 blind audit; promote versioned deliverables via `TaskStore.integrate()`.
   5. **Register & State Sync:** Update `_project/registers/` (`lessons.md`, `changes.md`, `evidence.md`), `CHANGELOG.md`, and `_project/state.md`.
   6. **Release / Handoff:** Close with `DONE / UNTESTED / NEEDS INPUT`, exact commands, exit codes, observed test counts, and `grilling` when open decisions remain.
+- **3-Level `W5` Escalation:** Keep shipped `deliverables/v1` frozen and use `project reopen <id> --mode <micro_fix|mini_loop|sub_w1_recon|sub_w4_audit|full_v2_upgrade>` whenever post-release work needs Delta Recon, Deep Audit, or a causally locked `v2` upgrade.
