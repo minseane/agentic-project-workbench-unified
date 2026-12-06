@@ -566,8 +566,10 @@ class Cycle03EvolutionAndHardeningTests(unittest.TestCase):
                 err = PermissionError(13, "locked")
                 err.winerror = 32
                 raise err
-        with patch.object(paths.os, "name", "nt"), patch.object(paths.time, "sleep"):
-            paths.atomic_replace_with_retry("a", "b", replace_fn=flaky_replace, retries=4, delay_s=0.001)
+        with patch.object(paths.time, "sleep"):
+            paths.atomic_replace_with_retry(
+                "a", "b", replace_fn=flaky_replace, retries=4, delay_s=0.001, os_name="nt"
+            )
         self.assertEqual(calls["n"], 3)
 
     def test_skills_sync_license_gate_web_bridge_pack_context_and_taskstore_review_planlock(self):

@@ -228,12 +228,13 @@ def json_bytes(value):
     return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
 
 
-def atomic_replace_with_retry(src, dst, *, replace_fn=None, retries=4, delay_s=0.025):
+def atomic_replace_with_retry(src, dst, *, replace_fn=None, retries=4, delay_s=0.025, os_name=None):
     """Replace dst with src, retrying briefly on transient Windows read-lock errors (WinError 5/32)."""
     if type(retries) is not int or retries < 0:
         raise ValueError(f"retries must be a non-negative integer, got {retries!r}")
     fn = os.replace if replace_fn is None else replace_fn
-    dst_path = Path(dst)
+    target_os = os.name if os_name is None else os_name
+    dst_str = os.fspath(dst)
     for attempt in range(retries + 1):
         try:
             fn(src, dst)
@@ -244,7 +245,7 @@ def atomic_replace_with_retry(src, dst, *, replace_fn=None, retries=4, delay_s=0
                 (isinstance(exc, PermissionError) and winerr in {None, 5, 32})
                 or winerr in {5, 32}
             )
-            if os.name == "nt" and is_transient_lock and attempt < retries and not dst_path.is_dir():
+            if target_os == "nt" and is_transient_lock and attempt < retries and not os.path.isdir(dst_str):
                 time.sleep(delay_s)
                 continue
             raise
