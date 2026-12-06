@@ -12,7 +12,12 @@ Before announcing a public repository or cutting a release:
 3. **Human-First README Discipline (3-Surface Rule):**
    - Root `README.md` (and optional `docs/readme.vi.md`) speaks strictly to **GitHub visitors**: core pain solved, 5-phase workflow overview (`PDL-5W`), `< 60s` Quick Start, presets, CLI summary, two-way upgrade/contribute paths, and FAQ.
    - **Zero internal sprint telemetry** (`Cycle`, `Wave`, internal Q/R tags, raw handoff/QA paths) belongs in `README.md`; detailed operational mechanics live in `docs/`.
-4. **Clean Branch & Ignore Rules:** Protect `main`, require green CI checks before merge, and ensure local workspaces (`workspaces/`) and machine overrides (`config/*.local.json`, `skills/local_catalog/`) stay git-ignored.
+4. **Front-Page Visual Craft & First-Impression Standard (3-Second Rule):**
+   - **3-Second Above-the-Fold Clarity:** Every GitHub repo front page must communicate *what it solves*, *how it works visually*, and *engineering polish* within 3 seconds without scrolling or zooming (clean centered header, restrained badges, high-contrast hero visual, and concrete terminal/UI proof — never a wall of text).
+   - **Bespoke 0-Bloat Hero Visuals & Light/Dark Parity:** Prefer lightweight pure-XML `.svg` architecture diagrams (`0` embedded bitmaps, `0` external fonts, safe system font stacks, semantic color coding, spacious layout readable at GitHub's `~880px` column width) — or crisp real UI screenshots/GIFs for GUI apps — over wide horizontal `mermaid` diagrams that GitHub shrinks and covers with pan/zoom buttons. Always support both GitHub Light & Dark themes via `<picture>` (`prefers-color-scheme: dark/light`) paired with internal SVG `@media (prefers-color-scheme: dark)`.
+   - **Scannable Rhythm & Restraint:** Use generous whitespace, scannable comparison tables, concrete `Before -> After` or real workspace/output showcases, consistent visual hierarchy, and restrained iconography.
+   - **Mandatory Live-Width Visual Verification (`W4` Gate):** Never ship hero SVGs or screenshots blind from code — render at GitHub reading width (`~880px`) on BOTH Light (`#FFFFFF`) and Dark (`#0D1117`) backgrounds and visually inspect for text overflow, clipped diacritics (`EN`/`VI`/i18n), overlapping labels, and contrast before pushing or tagging.
+5. **Clean Branch & Ignore Rules:** Protect `main`, require green CI checks before merge, and ensure local workspaces (`workspaces/`) and machine overrides (`config/*.local.json`, `skills/local_catalog/`) stay git-ignored.
 
 ---
 

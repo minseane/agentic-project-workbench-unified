@@ -12,18 +12,17 @@
 ![Bundled Skills: 95](https://img.shields.io/badge/Verified%20Skills-95%20OSS-6F42C1?style=flat-square)
 ![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-E05D44?style=flat-square)
 
-[Why APWU](#-why-apwu) · [Workflow](#-the-5-phase-workflow-pdl-5w) · [Features](#-key-features) · [Quick Start](#-quick-start-under-60-seconds) · [5 Presets](#-5-deep-project-presets) · [CLI](#-essential-cli-commands) · [Workspace Output](#-what-a-finished-workspace-looks-like) · [FAQ](#-faq) · [Tiếng Việt](docs/readme.vi.md)
+[Why APWU](#-why-apwu) · [Workflow](#-the-5-phase-workflow-pdl-5w) · [Features](#-key-features) · [Quick Start](#-quick-start-under-60-seconds) · [5 Presets](#-5-deep-project-presets) · [Workspace Output](#-what-a-finished-workspace-looks-like) · [CLI](#-essential-cli-commands) · [FAQ](#-faq) · [Tiếng Việt](docs/readme.vi.md)
 
 </div>
 
-```mermaid
-flowchart LR
-    A["1. Chat /apwu-new"] --> B["2. Gate 1 Approval<br/>(0 disk writes before OK)"]
-    B --> G2["3. Gate 2 Review<br/>(Ready Workspace)"]
-    G2 --> C["W1 Recon &<br/>W2 Plan Red-Team Lock"]
-    C --> D["W3 Isolated Build<br/>(work/staging/)"]
-    D --> E["W4 Blind QA &<br/>W5 Standalone Ship"]
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-hero-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/workflow-hero.svg" />
+    <img alt="APWU 5-Phase Agentic Workflow (PDL-5W): Chat /apwu-new -> Gate 1 Approval -> Gate 2 Review -> W1-W2 Recon &amp; Plan Red-Team Lock -> W3 Isolated Build -> W4 Blind QA &amp; W5 Standalone Ship" src="docs/assets/workflow-hero.svg" width="100%" />
+  </picture>
+</p>
 
 ```bash
 $ python -B wb.py --json verify-core --portable
@@ -63,7 +62,7 @@ Every project scales smoothly across `Quick`, `Fast`, and `Full` lanes (see [doc
 | **W2 — Architecture & Plan Red-Team** | Agree on contracts and run a blind `steelman-then-break` review before writing production code | Locked plan hash in `_project/plan_lock.json` (`project lock-plan`) |
 | **W3 — Staged Build & Integration** | Build tasks cleanly inside `work/staging/` under scoped rules (`JOB.json`) and promote atomically | Verified integration receipts, checkpoints, `REVIEW` lease protection |
 | **W4 — Independent QA & Doc Sync** | Run 0-token Tier 0 checks, independent read-only blind QA, and sync README, User Guides & `CHANGELOG` | Green build, `0` broken links, human-first README check |
-| **W5 — Ship, Updates & Evolution** | Publish tagged releases + `.sha256` ZIPs, pull safe upstream updates, and review periodic `evolution-diff` deltas | Release tags, `CSE` registers, `DECISION_LEDGER.md` |
+| **W5 — Ship, Updates & Evolution** | Publish tagged releases + `.sha256` ZIPs, run 3-level maintenance (`project reopen`, frozen `deliverables/v1`), and review `evolution-diff` deltas | Release tags, `_project/w5_subloop.json`, `CSE` registers, `DECISION_LEDGER.md` |
 
 ---
 
@@ -111,7 +110,7 @@ Or paste this directly into chat:
 
 ## 📦 5 Deep Project Presets
 
-All 5 workspace templates (`templates/`) pair with SHA-256 verified Process Definition Packages ([presets/INDEX.md](presets/INDEX.md)) plus a `build-project` alias:
+All 5 workspace templates (`templates/`) pair with SHA-256 verified Process Definition Packages ([presets/INDEX.md](presets/INDEX.md)) plus a `build-project` alias and up to **2 task-scoped cross-preset mixins** (`--mixin <preset>:<primitive>`):
 
 | Preset ID | Best For | Built-In Guardrails & Tooling |
 | :--- | :--- | :--- |
@@ -155,6 +154,7 @@ workspaces/invoice-cli/
 | `python -B wb.py --json load <skill_id> --job <JOB.json>` | Loads SHA-256 verified skill + reference files within `JOB` scope |
 | `python -B wb.py --json project ready <id> --job <JOB.json> --approve-gate2` | Atomically approves Gate 2, checks state/recon, writes checkpoint & receipt |
 | `python -B wb.py --json project lock-plan <id> ... --approve-plan` | Locks reviewed plan SHA-256 (auto-enforced in `W3` or `--require-plan-lock`) |
+| `python -B wb.py --json project reopen <id> --mode <micro_fix\|mini_loop\|sub_w1_recon\|sub_w4_audit\|full_v2_upgrade>` | Opens 3-level `W5` maintenance or causal `v1 -> v2` nested regression while freezing `deliverables/v1` |
 | `python -B wb.py --json pack-context --project <id> ...` / `ingest-return --project <id> ...` | Packs bounded Web-AI context ZIPs (Dual Group `D` lock) and quarantines returned findings |
 | `python -B wb.py --json skills-sync --list` / `--source <id> --dry-run` | Lists curated external OSS skill sources or previews/stages license-verified `<id>` into `skills/local_catalog/` |
 | `python -B wb.py --json evolution-status` / `evolution-toggle` | Checks zero-network Evolution Radar cadence (`DUE/FRESH/SNOOZED/DISABLED`) or snoozes/disables reminders |

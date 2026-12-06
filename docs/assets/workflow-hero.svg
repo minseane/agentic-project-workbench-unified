@@ -1,0 +1,318 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 368" width="1080" height="368" role="img" aria-labelledby="title">
+  <title id="title">APWU 5-Phase Agentic Workflow (PDL-5W)</title>
+  <defs>
+    <pattern id="bg-dots" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="var(--dot-color)" opacity="0.65"/>
+    </pattern>
+    <filter id="card-shadow" x="-4%" y="-8%" width="108%" height="124%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0F172A" flood-opacity="var(--shadow-opacity)"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--rail-arrow)"/>
+    </marker>
+    <clipPath id="card-clip-1"><rect x="24" y="56" width="312" height="114" rx="12"/></clipPath>
+    <clipPath id="card-clip-2"><rect x="384" y="56" width="312" height="114" rx="12"/></clipPath>
+    <clipPath id="card-clip-3"><rect x="744" y="56" width="312" height="114" rx="12"/></clipPath>
+    <clipPath id="card-clip-4"><rect x="24" y="230" width="312" height="114" rx="12"/></clipPath>
+    <clipPath id="card-clip-5"><rect x="384" y="230" width="312" height="114" rx="12"/></clipPath>
+    <clipPath id="card-clip-6"><rect x="744" y="230" width="312" height="114" rx="12"/></clipPath>
+  </defs>
+  <style>
+    :root {
+      --canvas-bg: #FAFBFC;
+      --canvas-border: #D0D7DE;
+      --dot-color: #CBD5E1;
+      --header-text: #475569;
+      --legend-text: #475569;
+      --rail-stroke: #94A3B8;
+      --rail-arrow: #64748B;
+      --rail-pill-bg: #FFFFFF;
+      --rail-pill-border: #CBD5E1;
+      --rail-pill-text: #334155;
+      --title-text: #0F172A;
+      --sub-text: #475569;
+
+      --slate-bg: #FFFFFF;
+      --slate-border: #94A3B8;
+      --slate-accent: #475569;
+      --slate-pill-bg: #F1F5F9;
+      --slate-pill-text: #334155;
+      --slate-chip-bg: #F1F5F9;
+      --slate-chip-border: #E2E8F0;
+      --slate-chip-text: #1E293B;
+      --slate-icon-bg: #F1F5F9;
+      --slate-icon-stroke: #475569;
+
+      --amber-bg: #FFFDF7;
+      --amber-border: #F59E0B;
+      --amber-accent: #D97706;
+      --amber-pill-bg: #FEF3C7;
+      --amber-pill-text: #92400E;
+      --amber-chip-bg: #FEF9E7;
+      --amber-chip-border: #FDE68A;
+      --amber-chip-text: #78350F;
+      --amber-icon-bg: #FEF3C7;
+      --amber-icon-stroke: #B45309;
+
+      --indigo-bg: #F8FAFF;
+      --indigo-border: #6366F1;
+      --indigo-accent: #4F46E5;
+      --indigo-pill-bg: #E0E7FF;
+      --indigo-pill-text: #3730A3;
+      --indigo-chip-bg: #EEF2FF;
+      --indigo-chip-border: #C7D2FE;
+      --indigo-chip-text: #312E81;
+      --indigo-icon-bg: #E0E7FF;
+      --indigo-icon-stroke: #4338CA;
+
+      --emerald-bg: #F3FDF8;
+      --emerald-border: #10B981;
+      --emerald-accent: #059669;
+      --emerald-pill-bg: #D1FAE5;
+      --emerald-pill-text: #065F46;
+      --emerald-chip-bg: #ECFDF5;
+      --emerald-chip-border: #A7F3D0;
+      --emerald-chip-text: #064E3B;
+      --emerald-icon-bg: #D1FAE5;
+      --emerald-icon-stroke: #047857;
+      --shadow-opacity: 0.08;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+      --canvas-bg: #0D1117;
+      --canvas-border: #30363D;
+      --dot-color: #21262D;
+      --header-text: #8B949E;
+      --legend-text: #9BA6B2;
+      --rail-stroke: #484F58;
+      --rail-arrow: #8B949E;
+      --rail-pill-bg: #161B22;
+      --rail-pill-border: #30363D;
+      --rail-pill-text: #C9D1D9;
+      --title-text: #F0F6FC;
+      --sub-text: #9BA6B2;
+
+      --slate-bg: #161B22;
+      --slate-border: #6E7681;
+      --slate-accent: #8B949E;
+      --slate-pill-bg: #21262D;
+      --slate-pill-text: #C9D1D9;
+      --slate-chip-bg: #0D1117;
+      --slate-chip-border: #30363D;
+      --slate-chip-text: #C9D1D9;
+      --slate-icon-bg: #21262D;
+      --slate-icon-stroke: #C9D1D9;
+
+      --amber-bg: #1A160C;
+      --amber-border: #D29922;
+      --amber-accent: #E3B341;
+      --amber-pill-bg: #34280D;
+      --amber-pill-text: #F2CC60;
+      --amber-chip-bg: #120F08;
+      --amber-chip-border: #5A4315;
+      --amber-chip-text: #F8D878;
+      --amber-icon-bg: #34280D;
+      --amber-icon-stroke: #F2CC60;
+
+      --indigo-bg: #12172A;
+      --indigo-border: #6E7BFF;
+      --indigo-accent: #818CF8;
+      --indigo-pill-bg: #1E2752;
+      --indigo-pill-text: #B4C2FF;
+      --indigo-chip-bg: #0C1020;
+      --indigo-chip-border: #303D7A;
+      --indigo-chip-text: #C7D2FE;
+      --indigo-icon-bg: #1E2752;
+      --indigo-icon-stroke: #A5B4FC;
+
+      --emerald-bg: #0D1E18;
+      --emerald-border: #2EA043;
+      --emerald-accent: #34D399;
+      --emerald-pill-bg: #123325;
+      --emerald-pill-text: #6EE7B7;
+      --emerald-chip-bg: #081510;
+      --emerald-chip-border: #1E543D;
+      --emerald-chip-text: #A7F3D0;
+      --emerald-icon-bg: #123325;
+      --emerald-icon-stroke: #34D399;
+      --shadow-opacity: 0.35;
+      }
+    }
+    text {
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif;
+    }
+    .header {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      fill: var(--header-text);
+    }
+    .legend {
+      font-size: 11.5px;
+      font-weight: 600;
+      fill: var(--legend-text);
+    }
+    .pill {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      fill: var(--title-text);
+    }
+    .card-sub {
+      font-size: 12.5px;
+      font-weight: 400;
+      fill: var(--sub-text);
+    }
+    .chip {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .rail-pill-text {
+      font-size: 11.5px;
+      font-weight: 600;
+      fill: var(--rail-pill-text);
+      text-anchor: middle;
+    }
+  </style>
+
+  <!-- Outer Canvas -->
+  <rect x="1" y="1" width="1078" height="366" rx="16" fill="var(--canvas-bg)" stroke="var(--canvas-border)" stroke-width="1.5"/>
+  <rect x="2" y="2" width="1076" height="364" rx="15" fill="url(#bg-dots)"/>
+
+  <!-- Header Bar & Semantic Legend -->
+  <g>
+    <text x="24" y="30" class="header">APWU · 5-PHASE AGENTIC WORKFLOW (PDL-5W)</text>
+    <circle cx="632" cy="26" r="4.5" fill="var(--slate-accent)"/>
+    <text x="642" y="30" class="legend">Intake</text>
+    <circle cx="706" cy="26" r="4.5" fill="var(--amber-accent)"/>
+    <text x="716" y="30" class="legend">Safety Gates</text>
+    <circle cx="820" cy="26" r="4.5" fill="var(--indigo-accent)"/>
+    <text x="830" y="30" class="legend">Recon &amp; Build</text>
+    <circle cx="944" cy="26" r="4.5" fill="var(--emerald-accent)"/>
+    <text x="954" y="30" class="legend">Blind QA &amp; Ship</text>
+  </g>
+
+  <!-- Row 1 Arrows (1 -> 2 -> 3) -->
+  <g fill="none" stroke="var(--rail-stroke)" stroke-width="2" stroke-linecap="round">
+    <line x1="340" y1="113" x2="376" y2="113" marker-end="url(#arrow)"/>
+    <line x1="700" y1="113" x2="736" y2="113" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Inter-Row Routing Bus (Gate 2 -> W1-W2) -->
+  <g>
+    <path d="M 900 170 L 900 190 Q 900 200 890 200 L 190 200 Q 180 200 180 210 L 180 222"
+          fill="none" stroke="var(--rail-stroke)" stroke-width="2" stroke-dasharray="6 4" stroke-linecap="round" marker-end="url(#arrow)"/>
+    <rect x="360" y="187" width="360" height="26" rx="13" fill="var(--rail-pill-bg)" stroke="var(--rail-pill-border)" stroke-width="1.2"/>
+    <text x="540" y="204" class="rail-pill-text">Approved Workspace  →  5-Phase Execution (W1–W5)</text>
+  </g>
+
+  <!-- Row 2 Arrows (4 -> 5 -> 6) -->
+  <g fill="none" stroke="var(--rail-stroke)" stroke-width="2" stroke-linecap="round">
+    <line x1="340" y1="287" x2="376" y2="287" marker-end="url(#arrow)"/>
+    <line x1="700" y1="287" x2="736" y2="287" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Stage Cards -->
+  <g filter="url(#card-shadow)">
+    <rect x="24" y="56" width="312" height="114" rx="12" fill="var(--slate-bg)" stroke="var(--slate-border)" stroke-width="1.5"/>
+    <rect x="24" y="56" width="312" height="4" fill="var(--slate-accent)" clip-path="url(#card-clip-1)"/>
+    <rect x="40" y="70" width="116" height="20" rx="6" fill="var(--slate-pill-bg)"/>
+    <text x="48" y="83.5" class="pill" fill="var(--slate-pill-text)">STEP 0 · INTAKE</text>
+    <g transform="translate(296, 68)">
+      <rect x="0" y="0" width="24" height="24" rx="7" fill="var(--slate-icon-bg)"/>
+      <g transform="translate(2, 2)" fill="none" stroke="var(--slate-icon-stroke)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 6.5h10a1.5 1.5 0 0 1 1.5 1.5v5.5A1.5 1.5 0 0 1 15 15h-4.5L7.5 17.5V15H5a1.5 1.5 0 0 1-1.5-1.5V8A1.5 1.5 0 0 1 5 6.5z"/>
+      </g>
+    </g>
+    <text x="40" y="111" class="card-title">1. Chat /apwu-new</text>
+    <text x="40" y="131" class="card-sub">Plain-language goals &amp; intent triage</text>
+    <rect x="40" y="141" width="280" height="21" rx="6" fill="var(--slate-chip-bg)" stroke="var(--slate-chip-border)" stroke-width="1"/>
+    <text x="49" y="155" class="chip" fill="var(--slate-chip-text)">NEW · EXISTING · AUDIT · STOP</text>
+  </g>
+  <g filter="url(#card-shadow)">
+    <rect x="384" y="56" width="312" height="114" rx="12" fill="var(--amber-bg)" stroke="var(--amber-border)" stroke-width="1.5"/>
+    <rect x="384" y="56" width="312" height="4" fill="var(--amber-accent)" clip-path="url(#card-clip-2)"/>
+    <rect x="400" y="70" width="124" height="20" rx="6" fill="var(--amber-pill-bg)"/>
+    <text x="408" y="83.5" class="pill" fill="var(--amber-pill-text)">GATE 1 · CONSENT</text>
+    <g transform="translate(656, 68)">
+      <rect x="0" y="0" width="24" height="24" rx="7" fill="var(--amber-icon-bg)"/>
+      <g transform="translate(2, 2)" fill="none" stroke="var(--amber-icon-stroke)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 4.5l5.5 2v4.2c0 3.3-2.3 5.8-5.5 6.8-3.2-1-5.5-3.5-5.5-6.8V6.5l5.5-2z"/><path d="M7.8 10.7l1.5 1.5 3-3"/>
+      </g>
+    </g>
+    <text x="400" y="111" class="card-title">2. Gate 1 Approval</text>
+    <text x="400" y="131" class="card-sub">Approve scope, preset &amp; tools first</text>
+    <rect x="400" y="141" width="280" height="21" rx="6" fill="var(--amber-chip-bg)" stroke="var(--amber-chip-border)" stroke-width="1"/>
+    <text x="409" y="155" class="chip" fill="var(--amber-chip-text)">0 disk writes · 0 installs before OK</text>
+  </g>
+  <g filter="url(#card-shadow)">
+    <rect x="744" y="56" width="312" height="114" rx="12" fill="var(--amber-bg)" stroke="var(--amber-border)" stroke-width="1.5"/>
+    <rect x="744" y="56" width="312" height="4" fill="var(--amber-accent)" clip-path="url(#card-clip-3)"/>
+    <rect x="760" y="70" width="148" height="20" rx="6" fill="var(--amber-pill-bg)"/>
+    <text x="768" y="83.5" class="pill" fill="var(--amber-pill-text)">GATE 2 · ATOMIC LOCK</text>
+    <g transform="translate(1016, 68)">
+      <rect x="0" y="0" width="24" height="24" rx="7" fill="var(--amber-icon-bg)"/>
+      <g transform="translate(2, 2)" fill="none" stroke="var(--amber-icon-stroke)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="5.5" y="9.5" width="9" height="7" rx="1.5"/><path d="M7.5 9.5V7.5a2.5 2.5 0 0 1 5 0v2"/>
+      </g>
+    </g>
+    <text x="760" y="111" class="card-title">3. Gate 2 Review</text>
+    <text x="760" y="131" class="card-sub">Lock ready workspace &amp; scoped JOB</text>
+    <rect x="760" y="141" width="280" height="21" rx="6" fill="var(--amber-chip-bg)" stroke="var(--amber-chip-border)" stroke-width="1"/>
+    <text x="769" y="155" class="chip" fill="var(--amber-chip-text)">project ready --approve-gate2</text>
+  </g>
+  <g filter="url(#card-shadow)">
+    <rect x="24" y="230" width="312" height="114" rx="12" fill="var(--indigo-bg)" stroke="var(--indigo-border)" stroke-width="1.5"/>
+    <rect x="24" y="230" width="312" height="4" fill="var(--indigo-accent)" clip-path="url(#card-clip-4)"/>
+    <rect x="40" y="244" width="148" height="20" rx="6" fill="var(--indigo-pill-bg)"/>
+    <text x="48" y="257.5" class="pill" fill="var(--indigo-pill-text)">W1–W2 · RECON &amp; LOCK</text>
+    <g transform="translate(296, 242)">
+      <rect x="0" y="0" width="24" height="24" rx="7" fill="var(--indigo-icon-bg)"/>
+      <g transform="translate(2, 2)" fill="none" stroke="var(--indigo-icon-stroke)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="10" cy="10" r="6"/><path d="M12.6 7.4l-1.5 3.7-3.7 1.5 1.5-3.7 3.7-1.5z"/>
+      </g>
+    </g>
+    <text x="40" y="285" class="card-title">W1 Recon &amp; W2 Red-Team</text>
+    <text x="40" y="305" class="card-sub">Ground truth, blind critique &amp; lock</text>
+    <rect x="40" y="315" width="280" height="21" rx="6" fill="var(--indigo-chip-bg)" stroke="var(--indigo-chip-border)" stroke-width="1"/>
+    <text x="49" y="329" class="chip" fill="var(--indigo-chip-text)">project lock-plan (SHA-256)</text>
+  </g>
+  <g filter="url(#card-shadow)">
+    <rect x="384" y="230" width="312" height="114" rx="12" fill="var(--indigo-bg)" stroke="var(--indigo-border)" stroke-width="1.5"/>
+    <rect x="384" y="230" width="312" height="4" fill="var(--indigo-accent)" clip-path="url(#card-clip-5)"/>
+    <rect x="400" y="244" width="142" height="20" rx="6" fill="var(--indigo-pill-bg)"/>
+    <text x="408" y="257.5" class="pill" fill="var(--indigo-pill-text)">W3 · ISOLATED BUILD</text>
+    <g transform="translate(656, 242)">
+      <rect x="0" y="0" width="24" height="24" rx="7" fill="var(--indigo-icon-bg)"/>
+      <g transform="translate(2, 2)" fill="none" stroke="var(--indigo-icon-stroke)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="5.5" width="12" height="9" rx="1.8"/><path d="M6.8 8.7l2 1.6-2 1.6M10.5 11.9h2.8"/>
+      </g>
+    </g>
+    <text x="400" y="285" class="card-title">W3 Isolated Build</text>
+    <text x="400" y="305" class="card-sub">Scoped staging tasks &amp; atomic merge</text>
+    <rect x="400" y="315" width="280" height="21" rx="6" fill="var(--indigo-chip-bg)" stroke="var(--indigo-chip-border)" stroke-width="1"/>
+    <text x="409" y="329" class="chip" fill="var(--indigo-chip-text)">work/staging/ → integrate()</text>
+  </g>
+  <g filter="url(#card-shadow)">
+    <rect x="744" y="230" width="312" height="114" rx="12" fill="var(--emerald-bg)" stroke="var(--emerald-border)" stroke-width="1.5"/>
+    <rect x="744" y="230" width="312" height="4" fill="var(--emerald-accent)" clip-path="url(#card-clip-6)"/>
+    <rect x="760" y="244" width="130" height="20" rx="6" fill="var(--emerald-pill-bg)"/>
+    <text x="768" y="257.5" class="pill" fill="var(--emerald-pill-text)">W4–W5 · QA &amp; SHIP</text>
+    <g transform="translate(1016, 242)">
+      <rect x="0" y="0" width="24" height="24" rx="7" fill="var(--emerald-icon-bg)"/>
+      <g transform="translate(2, 2)" fill="none" stroke="var(--emerald-icon-stroke)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="10" cy="10" r="6"/><path d="M7.2 10.2l1.9 1.9 3.8-4"/>
+      </g>
+    </g>
+    <text x="760" y="285" class="card-title">W4 Blind QA &amp; W5 Ship</text>
+    <text x="760" y="305" class="card-sub">0-token Tier 0, blind audit &amp; ship</text>
+    <rect x="760" y="315" width="280" height="21" rx="6" fill="var(--emerald-chip-bg)" stroke="var(--emerald-chip-border)" stroke-width="1"/>
+    <text x="769" y="329" class="chip" fill="var(--emerald-chip-text)">100% standalone · 0 lock-in</text>
+  </g>
+</svg>

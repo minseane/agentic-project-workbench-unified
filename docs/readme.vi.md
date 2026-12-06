@@ -16,14 +16,13 @@
 
 </div>
 
-```mermaid
-flowchart LR
-    A["1. Chat /apwu-new"] --> B["2. Duyệt Gate 1<br/>(0 ghi đĩa trước khi OK)"]
-    B --> G2["3. Duyệt Gate 2<br/>(Chốt Workspace)"]
-    G2 --> C["W1 Khám Phá &<br/>W2 Khóa Kế Hoạch"]
-    C --> D["W3 Code Cô Lập<br/>(work/staging/)"]
-    D --> E["W4 QA Mù &<br/>W5 Xuất Xưởng Độc Lập"]
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/workflow-hero-vi-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="assets/workflow-hero-vi.svg" />
+    <img alt="APWU Quy trình 5 chặng kỷ luật (PDL-5W): Chat /apwu-new -> Duyệt Gate 1 -> Duyệt Gate 2 -> W1-W2 Khám phá &amp; Phản biện khóa kế hoạch -> W3 Xây dựng cô lập -> W4 QA mù &amp; W5 Xuất xưởng độc lập" src="assets/workflow-hero-vi.svg" width="100%" />
+  </picture>
+</p>
 
 ```bash
 $ python -B wb.py --json verify-core --portable
@@ -63,7 +62,7 @@ Mỗi dự án tự co giãn theo 3 làn `Quick`, `Fast`, `Full` (xem [execution
 | **W2 — Thiết Kế & Phản Biện Kế Hoạch** | Chốt hợp đồng dữ liệu và chạy phản biện mù `steelman-then-break` trước khi viết code sản phẩm | Khóa mã băm kế hoạch ở `_project/plan_lock.json` (`project lock-plan`) |
 | **W3 — Xây Dựng Cô Lập & Tích Hợp** | Code từng lát việc trong `work/staging/` theo phạm vi `JOB.json` và đẩy ra thành phẩm nguyên tử | Biên lai tích hợp băm SHA-256, checkpoint, bảo vệ đường dẫn `REVIEW` |
 | **W4 — Kiểm Chứng Độc Lập & Đồng Bộ Tài Liệu** | Chạy cổng Python `Tier 0`, QA mù chỉ-đọc, và đồng bộ README, Hướng Dẫn & `CHANGELOG` | Bản dựng xanh CI, `0` link hỏng, README sạch telemetry |
-| **W5 — Phát Hành, Nâng Cấp & Tiến Hóa** | Gắn tag + `.zip`/`.sha256`, nhận bản nâng cấp an toàn, và quét thay đổi định kỳ qua `evolution-diff` | Release tag, sổ bài học `CSE`, `DECISION_LEDGER.md` |
+| **W5 — Phát Hành, Nâng Cấp & Tiến Hóa** | Gắn tag + `.zip`/`.sha256`, bảo trì 3 tầng (`project reopen`, đóng băng `deliverables/v1`), và quét thay đổi `evolution-diff` | Release tag, `_project/w5_subloop.json`, sổ bài học `CSE`, `DECISION_LEDGER.md` |
 
 ---
 
@@ -111,7 +110,7 @@ Hoặc dán thẳng câu này vào khung chat:
 
 ## 📦 5 Bộ Quy Trình Mẫu (`PDP`) Sâu
 
-Cả 5 template (`templates/`) gắn sẵn với 5 bộ `PDP` đã kiểm băm SHA-256 ([presets/INDEX.md](../presets/INDEX.md)) cùng bí danh `build-project`:
+Cả 5 template (`templates/`) gắn sẵn với 5 bộ `PDP` đã kiểm băm SHA-256 ([presets/INDEX.md](../presets/INDEX.md)) cùng bí danh `build-project` và hỗ trợ mượn tối đa **2 mixin liên-preset theo tác vụ** (`--mixin <preset>:<primitive>`):
 
 | Nhóm Preset | Phù Hợp Cho | Bảo Chứng & Công Cụ Đi Kèm |
 | :--- | :--- | :--- |
@@ -155,6 +154,7 @@ workspaces/invoice-cli/
 | `python -B wb.py --json load <skill_id> --job <JOB.json>` | Nạp skill đã kiểm băm SHA-256 cùng tài liệu tham chiếu trong phạm vi `JOB` |
 | `python -B wb.py --json project ready <id> --job <JOB.json> --approve-gate2` | Duyệt Gate 2 nguyên tử, kiểm state/recon, ghi checkpoint & receipt Chặng 3 |
 | `python -B wb.py --json project lock-plan <id> ... --approve-plan` | Khóa mã băm SHA-256 bản kế hoạch (tự động kiểm ở `W3` hoặc `--require-plan-lock`) |
+| `python -B wb.py --json project reopen <id> --mode <micro_fix\|mini_loop\|sub_w1_recon\|sub_w4_audit\|full_v2_upgrade>` | Mở chu trình bảo trì `W5` 3 tầng hoặc hồi quy nhân quả `v1 -> v2` có đóng băng `deliverables/v1` |
 | `python -B wb.py --json pack-context --project <id> ...` / `ingest-return --project <id> ...` | Đóng gói ngữ cảnh Web-AI (khóa kép Group `D`) và cách ly kết quả trả về |
 | `python -B wb.py --json skills-sync --list` / `--source <id> --dry-run` | Liệt kê nguồn skill OSS bên ngoài hoặc xem trước/đồng bộ có kiểm giấy phép vào `skills/local_catalog/` |
 | `python -B wb.py --json evolution-status` / `evolution-toggle` | Kiểm tra chu kỳ Evolution Radar không mạng (`DUE/FRESH/SNOOZED/DISABLED`) hoặc tạm hoãn/tắt nhắc |
