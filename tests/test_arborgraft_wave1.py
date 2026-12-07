@@ -520,10 +520,16 @@ class ArborGraftWave1Tests(unittest.TestCase):
             self.assertEqual(r_fixed["status"], "RECORDED")
 
     def test_skill_ablation_and_curated_sources_parity(self):
+        has_local_catalog = (
+            layout_mod.detect_layout(ROOT).mode == "oss"
+            or (paths.resolve_library_root(ROOT) / "02_SKILL_LIBRARY/local_catalog").is_dir()
+        )
+        ablation_skill = "systematic-debugging" if has_local_catalog else "root-and-branch"
+        ablation_queries = ["debug bug test failure"] if has_local_catalog else ["trace defects upslope sibling paths"]
         rep = evolution.evaluate_skill_ablation(
             ROOT,
-            "systematic-debugging",
-            queries=["debug bug test failure"],
+            ablation_skill,
+            queries=ablation_queries,
             host="codex",
             project_scope="GENERAL",
         )
@@ -535,10 +541,13 @@ class ArborGraftWave1Tests(unittest.TestCase):
             rep["pruning_rubric"]["mandatory_human_checks"],
             ["behavioral_output_quality_vs_baseline", "downstream_consumer_trace", "regression_suite_pass"],
         )
+        if not has_local_catalog:
+            rep_missing = evolution.evaluate_skill_ablation(ROOT, "systematic-debugging", host="codex", project_scope="GENERAL")
+            self.assertEqual(rep_missing["status"], "MISSING_FILE")
 
         # CLI dispatch for skill-ablation
         payload, rc = cli.dispatch(
-            cli.parser().parse_args(["--json", "skill-ablation", "systematic-debugging", "--host", "codex"])
+            cli.parser().parse_args(["--json", "skill-ablation", ablation_skill, "--host", "codex"])
         )
         self.assertEqual(rc, 0)
         self.assertEqual(payload["status"], "OK")

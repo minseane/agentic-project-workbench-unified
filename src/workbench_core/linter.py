@@ -1000,6 +1000,7 @@ def scan_text_for_leaks(
 
 def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
     """L08: guard active code/config/templates/docs against secrets, home paths, and case collisions."""
+    root = Path(root).resolve(strict=True)
     layout = layout or detect_layout(root)
     if layout.mode == "oss":
         secret_patterns = (

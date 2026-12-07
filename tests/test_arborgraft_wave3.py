@@ -523,9 +523,16 @@ class ArborGraftWave3Tests(unittest.TestCase):
             self.assertEqual(res["status"], "SELECTED", (expected_id, res))
             self.assertEqual(res["primary"]["id"], expected_id, (expected_id, res["primary"]))
 
-        # Verify ablation reports OK (0 MISSING_FILE) across all 8 new skills and real linked_ref_count
+        # Verify ablation reports OK across all tracked skills (and all 8 when local_catalog is present or in OSS)
+        has_local_catalog = (
+            LAYOUT.mode == "oss"
+            or (paths.resolve_library_root(ROOT) / "02_SKILL_LIBRARY/local_catalog").is_dir()
+        )
         for sid in positive_queries:
             ab = evolution.evaluate_skill_ablation(ROOT, sid)
+            if sid == "benchmark-optimization-loop" and not has_local_catalog:
+                self.assertEqual(ab["status"], "MISSING_FILE", (sid, ab))
+                continue
             self.assertEqual(ab["status"], "OK", (sid, ab))
             self.assertTrue(ab["present"])
             if sid == "proptest-praxis":
