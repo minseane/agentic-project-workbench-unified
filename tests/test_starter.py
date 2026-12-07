@@ -149,7 +149,10 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
                 catalog.verify_upstream_license(empty_dir)
 
         curated = list_curated_sources(ROOT)
-        self.assertEqual({row["id"] for row in curated["sources"]}, set(expected_packs))
+        vendored_ids = {row["id"] for row in curated["sources"] if row["vendored"]}
+        optin_ids = {row["id"] for row in curated["sources"] if not row["vendored"]}
+        self.assertEqual(vendored_ids, set(expected_packs))
+        self.assertEqual(optin_ids, {"anthropic-knowledge-work-plugins", "anthropic-claude-plugins"})
 
     def test_route_and_hash_checked_load_core_and_third_party(self):
         index = json.loads((ROOT / catalog.OSS_REGISTRY).read_text(encoding="utf-8"))

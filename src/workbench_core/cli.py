@@ -14,7 +14,13 @@ import unittest
 from . import catalog
 from .checkpoints import CheckpointStore
 from .doctor import run_doctor, verify_core
-from .evolution import evolution_diff, evolution_record, evolution_status, evolution_toggle
+from .evolution import (
+    evaluate_skill_ablation,
+    evolution_diff,
+    evolution_record,
+    evolution_status,
+    evolution_toggle,
+)
 from .host import adapter, inventory, resolve_host
 from .layout import detect_layout, discover_repo_root
 from .ledger import CODES, Ledger
@@ -390,10 +396,18 @@ def parser():
                              help="Record snapshot and ledger without advancing evolution_state.local.json")
     evo_rec_cmd.add_argument("--include-dirty", action="store_true",
                              help="Match evolution-diff --include-dirty when computing updated watermarks")
+    evo_rec_cmd.add_argument("--ack-truncated", action="store_true",
+                             help="Explicitly acknowledge truncated diffs and advance to full workspace watermark (logged in snapshot)")
     evo_rec_cmd.add_argument("--force-projection", action="store_true",
                              help="Overwrite DECISION_LEDGER.md even if manual edits were detected")
     evo_rec_cmd.add_argument("--job", help="Optional parent JOB contract authorizing ledger writes")
     evo_rec_cmd.add_argument("--gate", help="Approved JOB gate when --job is provided")
+    ablation_cmd = commands.add_parser("skill-ablation")
+    ablation_cmd.add_argument("skill_id", help="Canonical skill ID to evaluate counterfactually")
+    ablation_cmd.add_argument("--query", action="append", default=[],
+                              help="Additional held-out query to test with vs without the skill")
+    ablation_cmd.add_argument("--host", choices=HOSTS, default=None)
+    ablation_cmd.add_argument("--project-scope", default="GENERAL")
     verify_core_cmd = commands.add_parser("verify-core")
     verify_core_cmd.add_argument("--portable", action="store_true")
     verify_core_cmd.add_argument("--check-bridges", action="store_true")
@@ -1218,9 +1232,19 @@ def dispatch(args):
             diff_report=diff_report_data,
             advance_watermarks=not args.no_advance_watermarks,
             include_dirty=args.include_dirty,
+            ack_truncated=args.ack_truncated,
             force_projection=args.force_projection,
             authorize_write=authorize_evo,
         ), 0
+    if command == "skill-ablation":
+        report = evaluate_skill_ablation(
+            ROOT,
+            args.skill_id,
+            queries=args.query or None,
+            host=args.host,
+            project_scope=args.project_scope,
+        )
+        return _attach_host_metadata(report, host_source), 0 if report.get("status") == "OK" else 3
     if command == "verify-core":
         report = verify_core(
             ROOT,

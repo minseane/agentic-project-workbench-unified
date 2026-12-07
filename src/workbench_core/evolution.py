@@ -1,6 +1,7 @@
 """Opt-out Living Evolution Radar: zero-network status, dual watermarks, and bounded decision ledger."""
 from contextlib import contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
+import difflib
 import json
 import os
 from pathlib import Path
@@ -40,6 +41,26 @@ SIGNAL_FILES = (
 )
 OPTIONAL_METADATA_FILES = ("_project/pdp.json",)
 VALID_DECISIONS = frozenset({"ADOPTED", "DEFERRED", "DECLINED"})
+VALID_LIFECYCLE_ACTIONS = frozenset({
+    "ADD", "KEEP", "SIMPLIFY", "MERGE", "REPLACE", "PRUNE", "DEFER", "REJECT_PROPOSAL",
+})
+PROTECTED_SAFETY_CATEGORIES = frozenset({
+    "security_gate",
+    "job_confinement",
+    "crash_recovery",
+    "fallback_guard",
+    "hash_integrity",
+    "data_egress_lock",
+})
+_DEFAULT_ACTION_BY_DECISION = {
+    "ADOPTED": "ADD",
+    "DEFERRED": "DEFER",
+    "DECLINED": "REJECT_PROPOSAL",
+}
+_PRUNING_MUTATION_ACTIONS = frozenset({"PRUNE", "REPLACE", "MERGE", "SIMPLIFY"})
+_MAX_DECISION_HISTORY = 5
+_TRUNCATION_MARKER = "\n...[TRUNCATED]\n"
+_TRUNCATION_MARKER_BYTES = _TRUNCATION_MARKER.encode("utf-8")
 _NOISE_DIRS = frozenset({"qa", ".git", "node_modules", ".venv", "venv", "__pycache__"})
 _PROJECTION_HEADER_RE = re.compile(
     r"^# GENERATED FROM DECISION_LEDGER\.json sha256=([0-9a-f]{64}) body_sha256=([0-9a-f]{64})\r?$"
@@ -152,14 +173,22 @@ def validate_user_preferences_data(data):
     snooze_until = block.get("snooze_until")
     if snooze_until is not None:
         _parse_utc(snooze_until, label="snooze_until")
+    out_block = {
+        "enabled": enabled,
+        "cadence_days": cadence,
+        "last_scan_at": last_scan_at,
+        "snooze_until": snooze_until,
+    }
+    if "last_recorded_run_id" in block:
+        last_rid = block.get("last_recorded_run_id")
+        if last_rid is not None and (
+            not isinstance(last_rid, str) or not _SLUG_RE.fullmatch(last_rid.strip().lower())
+        ):
+            raise ValueError("evolution_radar.last_recorded_run_id must be a valid run_id string or null")
+        out_block["last_recorded_run_id"] = last_rid.strip().lower() if isinstance(last_rid, str) else None
     return {
         **data,
-        "evolution_radar": {
-            "enabled": enabled,
-            "cadence_days": cadence,
-            "last_scan_at": last_scan_at,
-            "snooze_until": snooze_until,
-        },
+        "evolution_radar": out_block,
     }
 
 
@@ -193,7 +222,56 @@ def validate_evolution_state_data(data):
         wm_seq = entry.get("watermark_cycle_seq")
         if wm_seq is not None and (type(wm_seq) is not int or wm_seq < 0):
             raise ValueError(f"invalid watermark_cycle_seq for {pid!r}")
+        pending_cursor = entry.get("pending_cursor")
+        if pending_cursor is not None:
+            _validate_pending_cursor(pending_cursor, pid)
     return data
+
+
+def _validate_pending_cursor(cursor, pid):
+    if not isinstance(cursor, dict):
+        raise ValueError(f"invalid pending_cursor for {pid!r}: expected object")
+    cmode = cursor.get("mode")
+    if cmode not in {"git", "non_git"}:
+        raise ValueError(f"invalid pending_cursor.mode for {pid!r}: {cmode!r}")
+    cfiles = cursor.get("files")
+    if not isinstance(cfiles, dict):
+        raise ValueError(f"invalid pending_cursor.files for {pid!r}")
+    for rel, row in cfiles.items():
+        if not isinstance(rel, str) or not rel or not isinstance(row, dict):
+            raise ValueError(f"invalid pending_cursor file entry for {pid!r}: {rel!r}")
+        raw_off = row.get("raw_offset")
+        if type(raw_off) is not int or raw_off < 0:
+            raise ValueError(f"invalid pending_cursor.raw_offset for {pid!r}/{rel!r}")
+        for int_key in ("end_limit",):
+            if int_key in row and row[int_key] is not None and (type(row[int_key]) is not int or row[int_key] < 0):
+                raise ValueError(f"invalid pending_cursor.{int_key} for {pid!r}/{rel!r}")
+        for hex_key in ("target_sha256", "prefix_sha256", "diff_sha256"):
+            if hex_key in row and row[hex_key] is not None:
+                val = row[hex_key]
+                if not isinstance(val, str) or not HEX.fullmatch(val):
+                    raise ValueError(f"invalid pending_cursor.{hex_key} for {pid!r}/{rel!r}")
+    for list_key in ("completed_files", "completed_deleted"):
+        if list_key in cursor and cursor[list_key] is not None:
+            if not isinstance(cursor[list_key], list) or any(not isinstance(x, str) for x in cursor[list_key]):
+                raise ValueError(f"invalid pending_cursor.{list_key} for {pid!r}")
+    if "completed_shas" in cursor and cursor["completed_shas"] is not None:
+        cshas = cursor["completed_shas"]
+        if not isinstance(cshas, dict) or any(
+            not isinstance(k, str) or not isinstance(v, str) or not HEX.fullmatch(v)
+            for k, v in cshas.items()
+        ):
+            raise ValueError(f"invalid pending_cursor.completed_shas for {pid!r}")
+    if cursor.get("target_capsule_sha256") is not None:
+        tc = cursor["target_capsule_sha256"]
+        if not isinstance(tc, str) or not HEX.fullmatch(tc):
+            raise ValueError(f"invalid pending_cursor.target_capsule_sha256 for {pid!r}")
+    for sha_key in ("base_git_head", "target_git_head"):
+        if cursor.get(sha_key) is not None and not isinstance(cursor[sha_key], str):
+            raise ValueError(f"invalid pending_cursor.{sha_key} for {pid!r}")
+    for bool_key in ("commits_emitted", "dirty_cursor"):
+        if bool_key in cursor and cursor[bool_key] is not None and type(cursor[bool_key]) is not bool:
+            raise ValueError(f"invalid pending_cursor.{bool_key} for {pid!r}")
 
 
 def _check_not_link(path):
@@ -236,7 +314,7 @@ def _atomic_write_bytes(root_path, rel_path, content_bytes):
     return target
 
 
-def _truncate_utf8(text, max_bytes, marker="\n...[TRUNCATED]\n"):
+def _truncate_utf8(text, max_bytes, marker=_TRUNCATION_MARKER):
     """Truncate text so its UTF-8 byte length is strictly <= max_bytes (marker included)."""
     if max_bytes <= 0:
         return "", bool(text)
@@ -249,6 +327,347 @@ def _truncate_utf8(text, max_bytes, marker="\n...[TRUNCATED]\n"):
     budget = max_bytes - len(marker_bytes)
     head = raw[:budget].decode("utf-8", errors="ignore")
     return head + marker, True
+
+
+def _snap_utf8_end(buf, pos, *, allow_zero=False):
+    """Snap a byte index onto a valid UTF-8 character boundary without splitting multi-byte chars."""
+    n = len(buf)
+    if pos <= 0:
+        return 0
+    if pos >= n:
+        return n
+    idx = pos
+    while idx > 0 and (buf[idx] & 0xC0) == 0x80:
+        idx -= 1
+    if idx == 0 and not allow_zero:
+        end = 1
+        while end < n and (buf[end] & 0xC0) == 0x80:
+            end += 1
+        return end
+    return idx
+
+
+_COMBINED_REDACT_RE = re.compile(
+    f"(?P<secret>{_SECRET_REDACT_RE.pattern})|(?P<home>{_HOME_REDACT_RE.pattern})"
+)
+
+
+def _line_eol_bytes(raw_line):
+    if raw_line.endswith(b"\r\n"):
+        return raw_line[:-2], b"\r\n"
+    if raw_line.endswith(b"\n"):
+        return raw_line[:-1], b"\n"
+    if raw_line.endswith(b"\r"):
+        return raw_line[:-1], b"\r"
+    return raw_line, b""
+
+
+def _decode_utf8_with_spans(buf, base_offset):
+    """Single-pass O(N) RFC 3629 UTF-8 decoder with U+FFFD maximal-subpart replacement and exact raw byte spans."""
+    chars = []
+    spans = []
+    invalid_indices = set()
+    pos = 0
+    n = len(buf)
+    while pos < n:
+        b0 = buf[pos]
+        if b0 < 0x80:
+            chars.append(chr(b0))
+            spans.append((base_offset + pos, base_offset + pos + 1))
+            pos += 1
+            continue
+        if 0xC2 <= b0 <= 0xDF:
+            if pos + 1 < n and 0x80 <= buf[pos + 1] <= 0xBF:
+                chars.append(buf[pos:pos + 2].decode("utf-8"))
+                spans.append((base_offset + pos, base_offset + pos + 2))
+                pos += 2
+            else:
+                invalid_indices.add(len(chars))
+                chars.append("\ufffd")
+                spans.append((base_offset + pos, base_offset + pos + 1))
+                pos += 1
+            continue
+        if 0xE0 <= b0 <= 0xEF:
+            lo1 = 0xA0 if b0 == 0xE0 else 0x80
+            hi1 = 0x9F if b0 == 0xED else 0xBF
+            if pos + 1 >= n or not (lo1 <= buf[pos + 1] <= hi1):
+                bad = 1
+            elif pos + 2 >= n or not (0x80 <= buf[pos + 2] <= 0xBF):
+                bad = 2
+            else:
+                chars.append(buf[pos:pos + 3].decode("utf-8"))
+                spans.append((base_offset + pos, base_offset + pos + 3))
+                pos += 3
+                continue
+            invalid_indices.add(len(chars))
+            chars.append("\ufffd")
+            spans.append((base_offset + pos, base_offset + pos + bad))
+            pos += bad
+            continue
+        if 0xF0 <= b0 <= 0xF4:
+            lo1 = 0x90 if b0 == 0xF0 else 0x80
+            hi1 = 0x8F if b0 == 0xF4 else 0xBF
+            if pos + 1 >= n or not (lo1 <= buf[pos + 1] <= hi1):
+                bad = 1
+            elif pos + 2 >= n or not (0x80 <= buf[pos + 2] <= 0xBF):
+                bad = 2
+            elif pos + 3 >= n or not (0x80 <= buf[pos + 3] <= 0xBF):
+                bad = 3
+            else:
+                chars.append(buf[pos:pos + 4].decode("utf-8"))
+                spans.append((base_offset + pos, base_offset + pos + 4))
+                pos += 4
+                continue
+            invalid_indices.add(len(chars))
+            chars.append("\ufffd")
+            spans.append((base_offset + pos, base_offset + pos + bad))
+            pos += bad
+            continue
+        invalid_indices.add(len(chars))
+        chars.append("\ufffd")
+        spans.append((base_offset + pos, base_offset + pos + 1))
+        pos += 1
+    return "".join(chars), spans, invalid_indices
+
+
+def _build_line_segments(raw_line, r_start, *, force_pem_redact=False):
+    """Build exact (raw_start, raw_end, out_bytes, is_atomic) segments for one raw line."""
+    r_end = r_start + len(raw_line)
+    body_b, eol_b = _line_eol_bytes(raw_line)
+    if force_pem_redact:
+        return [(r_start, r_end, b"[REDACTED_SECRET]" + eol_b, True)], True
+    try:
+        body_text = body_b.decode("utf-8", errors="strict")
+        strict_utf8 = True
+    except UnicodeDecodeError:
+        strict_utf8 = False
+
+    if strict_utf8:
+        matches = list(_COMBINED_REDACT_RE.finditer(body_text))
+        if not matches:
+            return [(r_start, r_end, raw_line, False)], False
+        segs = []
+        c_pos = 0
+        b_pos = r_start
+        for m in matches:
+            if m.start() > c_pos:
+                gap_b = body_text[c_pos:m.start()].encode("utf-8")
+                segs.append((b_pos, b_pos + len(gap_b), gap_b, False))
+                b_pos += len(gap_b)
+            raw_m_b = body_text[m.start():m.end()].encode("utf-8")
+            rep_b = b"[REDACTED_SECRET]" if m.lastgroup == "secret" else b"[REDACTED_HOME_PATH]"
+            segs.append((b_pos, b_pos + len(raw_m_b), rep_b, True))
+            b_pos += len(raw_m_b)
+            c_pos = m.end()
+        tail_b = body_text[c_pos:].encode("utf-8") + eol_b
+        if tail_b:
+            segs.append((b_pos, r_end, tail_b, False))
+        return segs, True
+
+    # Non-UTF-8 line: emit fine-grained valid byte runs + 3-byte atomic U+FFFD spans so long lines never drop tails.
+    body_text, char_spans, invalid_indices = _decode_utf8_with_spans(body_b, r_start)
+    matches = list(_COMBINED_REDACT_RE.finditer(body_text))
+    segs = []
+
+    def _emit_plain(lo, hi):
+        run_start = None
+        for idx in range(lo, hi):
+            if idx in invalid_indices:
+                if run_start is not None:
+                    b0 = char_spans[run_start][0]
+                    b1 = char_spans[idx - 1][1]
+                    segs.append((b0, b1, body_b[b0 - r_start:b1 - r_start], False))
+                    run_start = None
+                ib0, ib1 = char_spans[idx]
+                segs.append((ib0, ib1, b"\xef\xbf\xbd", True))
+            elif run_start is None:
+                run_start = idx
+        if run_start is not None:
+            b0 = char_spans[run_start][0]
+            b1 = char_spans[hi - 1][1]
+            segs.append((b0, b1, body_b[b0 - r_start:b1 - r_start], False))
+
+    c_pos = 0
+    for m in matches:
+        if m.end() <= m.start():
+            continue
+        if m.start() > c_pos:
+            _emit_plain(c_pos, m.start())
+        mb0 = char_spans[m.start()][0]
+        mb1 = char_spans[m.end() - 1][1]
+        rep_b = b"[REDACTED_SECRET]" if m.lastgroup == "secret" else b"[REDACTED_HOME_PATH]"
+        segs.append((mb0, mb1, rep_b, True))
+        c_pos = m.end()
+    if c_pos < len(body_text):
+        _emit_plain(c_pos, len(body_text))
+    if eol_b:
+        eol_start = r_start + len(body_b)
+        if segs and not segs[-1][3] and segs[-1][1] == eol_start:
+            ps, _pe, pb, _pa = segs[-1]
+            segs[-1] = (ps, r_end, pb + eol_b, False)
+        else:
+            segs.append((eol_start, r_end, eol_b, False))
+    return segs, bool(matches)
+
+
+def _scrub_raw_lines(raw_bytes):
+    """Scrub secrets (including multi-page PEM blocks) and home paths across the full buffer with exact byte segments."""
+    raw_lines = raw_bytes.splitlines(keepends=True)
+    if not raw_lines:
+        return []
+    decoded = []
+    spans = []
+    pos = 0
+    for rb in raw_lines:
+        end = pos + len(rb)
+        spans.append((pos, end))
+        pos = end
+        body_b, _ = _line_eol_bytes(rb)
+        decoded.append(body_b.decode("utf-8", errors="replace"))
+
+    pem_flags = [False] * len(raw_lines)
+    in_pem = False
+    for idx, line in enumerate(decoded):
+        if _PEM_BEGIN_RE.search(line):
+            pem_flags[idx] = True
+            in_pem = not bool(_PEM_END_RE.search(line))
+            continue
+        if in_pem:
+            pem_flags[idx] = True
+            if _PEM_END_RE.search(line):
+                in_pem = False
+            continue
+        if _PEM_END_RE.search(line):
+            back = idx - 1
+            while back >= 0 and _BASE64_PEM_BODY_RE.fullmatch(decoded[back].strip()):
+                pem_flags[back] = True
+                back -= 1
+            pem_flags[idx] = True
+
+    rows = []
+    for i, rb in enumerate(raw_lines):
+        r_start, r_end = spans[i]
+        segs, line_red = _build_line_segments(rb, r_start, force_pem_redact=pem_flags[i])
+        full_out = b"".join(seg[2] for seg in segs)
+        rows.append((r_start, r_end, full_out, line_red, segs))
+    return rows
+
+
+def _slice_raw_utf8_chunk(raw_bytes, start_offset, max_out_bytes, marker=_TRUNCATION_MARKER):
+    """Scrub the full buffer first (closing cross-page PEM/token leaks), then slice cleanly with zero-drift byte offsets."""
+    total_len = len(raw_bytes)
+    if start_offset >= total_len:
+        return "", total_len, False, False
+    if max_out_bytes <= 0:
+        return "", start_offset, True, False
+
+    scrubbed_lines = _scrub_raw_lines(raw_bytes)
+    first_idx = 0
+    while first_idx < len(scrubbed_lines) and scrubbed_lines[first_idx][1] <= start_offset:
+        first_idx += 1
+    if first_idx >= len(scrubbed_lines):
+        return "", total_len, False, False
+
+    def _row_tail_bytes(row, offset):
+        r_start, _r_end, full_out, _line_red, segs = row
+        if offset <= r_start:
+            return full_out, row[3]
+        parts = []
+        red = False
+        for s_start, s_end, out_b, is_atomic in segs:
+            if s_end <= offset:
+                continue
+            if is_atomic:
+                parts.append(out_b)
+                if out_b.startswith((b"[REDACTED_SECRET]", b"[REDACTED_HOME_PATH]")):
+                    red = True
+            else:
+                local_off = max(0, offset - s_start)
+                parts.append(out_b[local_off:])
+        return b"".join(parts), red
+
+    # Fast path: check if entire remaining scrubbed payload fits cleanly without truncation.
+    rem_parts = []
+    rem_bytes_len = 0
+    rem_redacted = False
+    for i in range(first_idx, len(scrubbed_lines)):
+        tb, t_red = _row_tail_bytes(scrubbed_lines[i], start_offset if i == first_idx else scrubbed_lines[i][0])
+        rem_parts.append(tb)
+        rem_bytes_len += len(tb)
+        if t_red:
+            rem_redacted = True
+    if rem_bytes_len <= max_out_bytes:
+        return b"".join(rem_parts).decode("utf-8", errors="replace"), total_len, False, rem_redacted
+
+    marker_bytes = marker.encode("utf-8")
+    if max_out_bytes <= len(marker_bytes):
+        return marker_bytes[:max_out_bytes].decode("utf-8", errors="ignore"), start_offset, True, False
+
+    avail = max_out_bytes - len(marker_bytes)
+    acc = []
+    acc_len = 0
+    any_redacted = False
+    last_raw_end = start_offset
+
+    for i in range(first_idx, len(scrubbed_lines)):
+        r_start, r_end, _full_out, _line_red, segs = scrubbed_lines[i]
+        line_off = start_offset if i == first_idx else r_start
+        tb, t_red = _row_tail_bytes(scrubbed_lines[i], line_off)
+        if acc_len + len(tb) <= avail:
+            acc.append(tb)
+            acc_len += len(tb)
+            last_raw_end = r_end
+            if t_red:
+                any_redacted = True
+            continue
+        if acc:
+            # Stop cleanly at the last complete line boundary before exceeding avail.
+            break
+        # Single line > avail: slice using exact raw-to-scrubbed segments (0 rounding drift, 0 split redaction tokens).
+        for s_start, s_end, out_b, is_atomic in segs:
+            if s_end <= line_off:
+                continue
+            rem_avail = avail - acc_len
+            if is_atomic:
+                is_red_tok = out_b.startswith((b"[REDACTED_SECRET]", b"[REDACTED_HOME_PATH]"))
+                if len(out_b) <= rem_avail:
+                    acc.append(out_b)
+                    acc_len += len(out_b)
+                    last_raw_end = s_end
+                    if is_red_tok:
+                        any_redacted = True
+                    continue
+                if acc:
+                    break
+                # Extreme case: single atomic segment exceeds entire avail budget -> emit safely truncated & advance past it.
+                cut = _snap_utf8_end(out_b, rem_avail, allow_zero=True)
+                acc.append(out_b[:cut])
+                acc_len += cut
+                last_raw_end = s_end
+                if is_red_tok:
+                    any_redacted = True
+                break
+            local_off = max(0, line_off - s_start)
+            tail = out_b[local_off:]
+            if len(tail) <= rem_avail:
+                acc.append(tail)
+                acc_len += len(tail)
+                last_raw_end = s_end
+                continue
+            take = _snap_utf8_end(tail, rem_avail, allow_zero=bool(acc))
+            if take > rem_avail:
+                take = _snap_utf8_end(tail, rem_avail, allow_zero=True)
+            if take > 0:
+                acc.append(tail[:take])
+                acc_len += take
+                last_raw_end = s_start + local_off + take
+            break
+        break
+
+    out_text = b"".join(acc).decode("utf-8", errors="replace") + marker
+    if len(out_text.encode("utf-8")) > max_out_bytes:
+        out_text, _ = _truncate_utf8(b"".join(acc).decode("utf-8", errors="replace"), max_out_bytes, marker=marker)
+    return out_text, last_raw_end, last_raw_end < total_len, any_redacted
 
 
 _BASE64_PEM_BODY_RE = re.compile(r"^[+\- ]?[A-Za-z0-9+/=]{16,}$")
@@ -320,6 +739,27 @@ def load_user_preferences(root, *, layout=None, portable=False):
     return validate_user_preferences_data(data), True
 
 
+def _load_pending_partial_workspaces(root, *, layout=None, portable=False):
+    if portable:
+        return []
+    root_path = Path(root)
+    cfg_dir = _layout_config_dir(root_path, layout=layout)
+    state_rel = f"{cfg_dir}/{EVOLUTION_STATE_NAME}"
+    candidate = root_path / state_rel
+    try:
+        candidate.lstat()
+    except OSError:
+        return []
+    resolved_root = root_path.resolve(strict=True)
+    data = validate_evolution_state_data(read_json(resolved_root, state_rel))
+    pending = []
+    for pid, entry in sorted(data.get("workspaces", {}).items()):
+        pc = entry.get("pending_cursor") if isinstance(entry, dict) else None
+        if isinstance(pc, dict) and pc.get("files"):
+            pending.append(pid)
+    return pending
+
+
 def evolution_status(root, *, layout=None, portable=False, now=None):
     """Compute read-only, zero-network Living Evolution Radar status (<10 ms)."""
     now_dt = _parse_utc(now, label="now") if now is not None else datetime.now(timezone.utc)
@@ -329,6 +769,7 @@ def evolution_status(root, *, layout=None, portable=False, now=None):
     cadence_days = cfg["cadence_days"]
     last_scan_at = cfg["last_scan_at"]
     snooze_until = cfg["snooze_until"]
+    pending_partial = _load_pending_partial_workspaces(root, layout=layout, portable=portable)
 
     days_since = None
     if last_scan_at is not None:
@@ -339,6 +780,8 @@ def evolution_status(root, *, layout=None, portable=False, now=None):
         status = "DISABLED"
     elif snooze_until is not None and _parse_utc(snooze_until, label="snooze_until") > now_dt:
         status = "SNOOZED"
+    elif pending_partial:
+        status = "DUE"
     elif last_scan_at is None:
         status = "DUE"
     else:
@@ -350,7 +793,12 @@ def evolution_status(root, *, layout=None, portable=False, now=None):
     reminder = None
     session_prompt = None
     if status == "DUE":
-        age_txt = "no prior scan recorded" if days_since is None else f"{days_since}d since last scan (cadence {cadence_days}d)"
+        if pending_partial:
+            ws_list = ", ".join(pending_partial[:3])
+            suffix = f" (+{len(pending_partial) - 3} more)" if len(pending_partial) > 3 else ""
+            age_txt = f"unread truncated deltas pending in {ws_list}{suffix}"
+        else:
+            age_txt = "no prior scan recorded" if days_since is None else f"{days_since}d since last scan (cadence {cadence_days}d)"
         reminder = (
             f"Evolution Radar DUE ({age_txt}): open a separate Evolution session to run "
             f"`python -B {cli_entry} --json evolution-diff` or snooze with `evolution-toggle --snooze-days 14`."
@@ -367,6 +815,7 @@ def evolution_status(root, *, layout=None, portable=False, now=None):
         "last_scan_at": last_scan_at,
         "snooze_until": snooze_until,
         "days_since_last_scan": days_since,
+        "pending_partial_workspaces": pending_partial,
         "preferences_present": has_local_file,
         "network_calls": 0,
         "reminder": reminder,
@@ -469,9 +918,10 @@ def _run_git(cwd, args, *, timeout=10):
         return -1, "", str(exc)
 
 
-def _read_workspace_signal_meta(ws_dir):
+def _read_workspace_signal_meta(ws_dir, *, include_bytes=False):
     """Read SHA-256/size metadata for present signal and optional metadata files without following links."""
     files_meta = {}
+    raw_map = {} if include_bytes else None
     for rel in (*SIGNAL_FILES, *OPTIONAL_METADATA_FILES):
         target = ws_dir / rel
         try:
@@ -483,6 +933,8 @@ def _read_workspace_signal_meta(ws_dir):
         if not target.is_file():
             continue
         raw, sha = stable_read(ws_dir, rel)
+        if include_bytes:
+            raw_map[rel] = raw
         files_meta[rel] = {
             "sha256": sha,
             "byte_offset": len(raw),
@@ -494,10 +946,63 @@ def _read_workspace_signal_meta(ws_dir):
         for rel in sorted(files_meta)
     ]
     capsule_sha = digest(json_bytes(capsule_payload))
+    if include_bytes:
+        return files_meta, capsule_sha, raw_map
     return files_meta, capsule_sha
 
 
+def _read_git_blob_text(ws_dir, ref, rel):
+    show_rc, show_out, show_err = _run_git(ws_dir, ["show", f"{ref}:{rel}"])
+    if show_rc == 0:
+        return show_out, None
+    se = (show_err or "").lower()
+    missing_in_tree = show_rc != -1 and any(
+        tok in se for tok in ("does not exist in", "exists on disk, but not in", "path '")
+    )
+    if missing_in_tree:
+        return "", None
+    return None, (show_err or "").strip() or f"git show {ref}:{rel} failed (rc={show_rc})"
+
+
+def _scrub_git_diff_if_pem(ws_dir, rel, diff_out, base_ref, head_ref=None, *, dirty_raw=None):
+    """Inspect full base & target versions for PEM markers so even short-line mid-PEM edits never leak key data."""
+    if not diff_out:
+        return diff_out, False, None
+    old_text, old_err = _read_git_blob_text(ws_dir, base_ref, rel)
+    if old_err is not None:
+        return None, False, old_err
+    if head_ref is not None:
+        new_text, new_err = _read_git_blob_text(ws_dir, head_ref, rel)
+        if new_err is not None:
+            return None, False, new_err
+    else:
+        new_text = dirty_raw.decode("utf-8", errors="replace") if dirty_raw is not None else ""
+    pem_present = any(
+        _PEM_BEGIN_RE.search(txt) or _PEM_END_RE.search(txt)
+        for txt in (old_text, new_text)
+        if txt
+    )
+    if not pem_present:
+        return diff_out, False, None
+    old_s, old_red = _scrub_snippet(old_text)
+    new_s, new_red = _scrub_snippet(new_text)
+    rebuilt = "".join(
+        difflib.unified_diff(
+            old_s.splitlines(keepends=True),
+            new_s.splitlines(keepends=True),
+            fromfile=f"a/{rel}",
+            tofile=f"b/{rel}",
+            n=2,
+        )
+    )
+    if not rebuilt:
+        rebuilt = f"--- a/{rel}\n+++ b/{rel}\n@@ -1 +1 @@\n-[REDACTED_SECRET]\n+[REDACTED_SECRET]\n"
+        return rebuilt, True, None
+    return rebuilt, bool(old_red or new_red), None
+
+
 def _git_error_result(mode_label, prev_entry, error_msg, *, last_sha=None, head_sha=None):
+    prev_cursor = prev_entry.get("pending_cursor") if isinstance(prev_entry, dict) else None
     return {
         "mode": mode_label,
         "status": "ERROR",
@@ -505,17 +1010,28 @@ def _git_error_result(mode_label, prev_entry, error_msg, *, last_sha=None, head_
         "error": error_msg,
         "last_git_head": last_sha,
         "current_git_head": head_sha,
+        "prev_pending_cursor": prev_cursor,
         "commits": [],
         "total_diff_bytes": 0,
         "truncated": False,
+        "has_more": False,
         "files": [],
         "next_watermark": prev_entry if isinstance(prev_entry, dict) and prev_entry else None,
+        "full_target_watermark": prev_entry if isinstance(prev_entry, dict) and prev_entry else None,
     }
 
 
 def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
     mode_label = "git+dirty" if include_dirty else "git"
     last_sha = prev_entry.get("last_git_head") if isinstance(prev_entry, dict) else None
+    prev_cursor = (
+        prev_entry.get("pending_cursor")
+        if isinstance(prev_entry, dict)
+        and isinstance(prev_entry.get("pending_cursor"), dict)
+        and prev_entry["pending_cursor"].get("mode") == "git"
+        and prev_entry["pending_cursor"].get("files")
+        else None
+    )
     rc, head_out, err = _run_git(ws_dir, ["rev-parse", "--verify", "HEAD"])
     if rc != 0 or not head_out.strip():
         wt_rc, wt_out, _ = _run_git(ws_dir, ["rev-parse", "--is-inside-work-tree"])
@@ -535,33 +1051,74 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
             last_sha=last_sha,
         )
     head_sha = head_out.strip()
-    files_meta, capsule_sha = _read_workspace_signal_meta(ws_dir)
-    next_watermark = {
+    if include_dirty:
+        files_meta, capsule_sha, raw_map = _read_workspace_signal_meta(ws_dir, include_bytes=True)
+    else:
+        files_meta, capsule_sha = _read_workspace_signal_meta(ws_dir)
+        raw_map = {}
+    full_target_watermark = {
         "mode": "git",
         "last_git_head": head_sha,
         "capsule_sha256": capsule_sha,
         "files": files_meta,
+        "pending_cursor": None,
     }
 
     if last_sha == head_sha and not include_dirty:
-        return {
-            "mode": mode_label,
-            "status": "UNCHANGED",
-            "watermark_status": "UP_TO_DATE",
-            "last_git_head": last_sha,
-            "current_git_head": head_sha,
-            "commits": [],
-            "total_diff_bytes": 0,
-            "truncated": False,
-            "files": [],
-            "next_watermark": next_watermark,
-        }
+        if prev_cursor is None or prev_cursor.get("dirty_cursor"):
+            preserved = (
+                {**prev_entry}
+                if prev_cursor is not None and isinstance(prev_entry, dict)
+                else full_target_watermark
+            )
+            return {
+                "mode": mode_label,
+                "status": "UNCHANGED",
+                "watermark_status": "UP_TO_DATE",
+                "last_git_head": last_sha,
+                "current_git_head": head_sha,
+                "prev_pending_cursor": prev_cursor,
+                "commits": [],
+                "total_diff_bytes": 0,
+                "truncated": False,
+                "has_more": False,
+                "files": [],
+                "next_watermark": preserved,
+                "full_target_watermark": full_target_watermark,
+            }
 
     ws_budget = MAX_WORKSPACE_DIFF_BYTES
     ws_truncated = False
     total_bytes = 0
     watermark_status = "ADVANCE_CLEAN"
     commits = []
+
+    # Reconcile any active partial cursor against current HEAD.
+    active_cursor = prev_cursor
+    prev_target = active_cursor.get("target_git_head") if active_cursor else None
+    prev_completed = set(active_cursor.get("completed_files") or []) if active_cursor else set()
+    prev_pc_files = dict(active_cursor.get("files") or {}) if active_cursor else {}
+    cursor_advanced_head = False
+
+    if active_cursor is not None and prev_target and prev_target != head_sha:
+        t_rc, _, t_err = _run_git(ws_dir, ["merge-base", "--is-ancestor", prev_target, head_sha])
+        if t_rc == -1 or (t_rc not in (0, 1, 128)):
+            return _git_error_result(
+                mode_label,
+                prev_entry,
+                (t_err or "").strip() or f"git merge-base failed (rc={t_rc})",
+                last_sha=last_sha,
+                head_sha=head_sha,
+            )
+        if t_rc == 0:
+            cursor_advanced_head = True
+        else:
+            # Target commit was rebased away; discard cursor and scan from scratch.
+            active_cursor = None
+            prev_completed = set()
+            prev_pc_files = {}
+            prev_target = None
+
     if last_sha is None:
         watermark_status = "INITIAL_BASELINE"
     elif last_sha != head_sha:
@@ -576,65 +1133,94 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
             )
         if anc_rc != 0:
             watermark_status = "WATERMARK_RESET_REBASED"
+            active_cursor = None
+            prev_completed = set()
+            prev_pc_files = {}
+            prev_target = None
         else:
-            log_rc, log_out, log_err = _run_git(
-                ws_dir,
-                ["log", "--oneline", "-n", "20", f"{last_sha}..{head_sha}", "--", *SIGNAL_FILES, *OPTIONAL_METADATA_FILES],
+            skip_commits = bool(
+                active_cursor is not None
+                and active_cursor.get("commits_emitted")
+                and prev_target == head_sha
             )
-            if log_rc != 0:
-                return _git_error_result(
-                    mode_label,
-                    prev_entry,
-                    (log_err or "").strip() or f"git log failed (rc={log_rc})",
-                    last_sha=last_sha,
-                    head_sha=head_sha,
+            if not skip_commits:
+                log_base = prev_target if (cursor_advanced_head and prev_target) else last_sha
+                log_rc, log_out, log_err = _run_git(
+                    ws_dir,
+                    ["log", "--oneline", "-n", "20", f"{log_base}..{head_sha}", "--", *SIGNAL_FILES, *OPTIONAL_METADATA_FILES],
                 )
-            if log_out.strip():
-                commit_cap = min(4096, ws_budget)
-                for line in log_out.splitlines():
-                    raw_line = line.strip()
-                    if not raw_line:
-                        continue
-                    scrubbed, _ = _scrub_snippet(raw_line)
-                    bounded_c, c_trunc = _truncate_utf8(scrubbed, min(256, commit_cap), marker="...")
-                    c_bytes = len(bounded_c.encode("utf-8"))
-                    if c_bytes > commit_cap or c_bytes > ws_budget:
-                        ws_truncated = True
-                        break
-                    commits.append(bounded_c)
-                    commit_cap -= c_bytes
-                    ws_budget -= c_bytes
-                    total_bytes += c_bytes
-                    if c_trunc:
-                        ws_truncated = True
-
-    file_entries = []
-
-    for rel in SIGNAL_FILES:
-        if ws_budget <= 0:
-            ws_truncated = True
-            break
-        parts = []
-        strategy = "GIT_DIFF"
-        if watermark_status in {"INITIAL_BASELINE", "WATERMARK_RESET_REBASED"}:
-            strategy = "HEAD_SNAPSHOT_BOUNDED"
-            show_rc, show_out, show_err = _run_git(ws_dir, ["show", f"{head_sha}:{rel}"])
-            if show_rc == 0:
-                if show_out:
-                    parts.append(show_out)
-            else:
-                se = (show_err or "").lower()
-                missing_in_tree = show_rc != -1 and any(
-                    tok in se for tok in ("does not exist in", "exists on disk, but not in", "path '")
-                )
-                if not missing_in_tree:
+                if log_rc != 0:
                     return _git_error_result(
                         mode_label,
                         prev_entry,
-                        (show_err or "").strip() or f"git show {rel} failed (rc={show_rc})",
+                        (log_err or "").strip() or f"git log failed (rc={log_rc})",
                         last_sha=last_sha,
                         head_sha=head_sha,
                     )
+                if log_out.strip():
+                    commit_cap = min(4096, ws_budget)
+                    for line in log_out.splitlines():
+                        raw_line = line.strip()
+                        if not raw_line:
+                            continue
+                        scrubbed, _ = _scrub_snippet(raw_line)
+                        bounded_c, c_trunc = _truncate_utf8(scrubbed, min(256, commit_cap), marker="...")
+                        c_bytes = len(bounded_c.encode("utf-8"))
+                        if c_bytes > commit_cap or c_bytes > ws_budget:
+                            ws_truncated = True
+                            break
+                        commits.append(bounded_c)
+                        commit_cap -= c_bytes
+                        ws_budget -= c_bytes
+                        total_bytes += c_bytes
+                        if c_trunc:
+                            ws_truncated = True
+
+    file_entries = []
+    next_pending_files = {}
+    next_completed_files = set()
+
+    for rel in SIGNAL_FILES:
+        if active_cursor is not None and rel in prev_completed and not include_dirty:
+            if not cursor_advanced_head:
+                next_completed_files.add(rel)
+                continue
+
+        parts = []
+        pre_redacted = False
+        strategy = "GIT_DIFF"
+        if active_cursor is not None and rel in prev_completed and cursor_advanced_head and prev_target:
+            # Already consumed through prev_target; only inspect prev_target..head_sha for this file.
+            diff_rc, diff_out, diff_err = _run_git(
+                ws_dir, ["diff", "--unified=2", f"{prev_target}..{head_sha}", "--", rel]
+            )
+            if diff_rc != 0:
+                return _git_error_result(
+                    mode_label,
+                    prev_entry,
+                    (diff_err or "").strip() or f"git diff {rel} failed (rc={diff_rc})",
+                    last_sha=last_sha,
+                    head_sha=head_sha,
+                )
+            if diff_out:
+                diff_out, d_red, pem_err = _scrub_git_diff_if_pem(ws_dir, rel, diff_out, prev_target, head_sha)
+                if pem_err is not None:
+                    return _git_error_result(mode_label, prev_entry, pem_err, last_sha=last_sha, head_sha=head_sha)
+                pre_redacted = pre_redacted or d_red
+                parts.append(diff_out)
+        elif watermark_status in {"INITIAL_BASELINE", "WATERMARK_RESET_REBASED"}:
+            strategy = "HEAD_SNAPSHOT_BOUNDED"
+            show_out, show_err = _read_git_blob_text(ws_dir, head_sha, rel)
+            if show_err is not None:
+                return _git_error_result(
+                    mode_label,
+                    prev_entry,
+                    show_err,
+                    last_sha=last_sha,
+                    head_sha=head_sha,
+                )
+            if show_out:
+                parts.append(show_out)
         elif last_sha != head_sha:
             diff_rc, diff_out, diff_err = _run_git(
                 ws_dir, ["diff", "--unified=2", f"{last_sha}..{head_sha}", "--", rel]
@@ -648,6 +1234,10 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
                     head_sha=head_sha,
                 )
             if diff_out:
+                diff_out, d_red, pem_err = _scrub_git_diff_if_pem(ws_dir, rel, diff_out, last_sha, head_sha)
+                if pem_err is not None:
+                    return _git_error_result(mode_label, prev_entry, pem_err, last_sha=last_sha, head_sha=head_sha)
+                pre_redacted = pre_redacted or d_red
                 parts.append(diff_out)
 
         if include_dirty:
@@ -661,6 +1251,12 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
                     head_sha=head_sha,
                 )
             if wt_out:
+                wt_out, w_red, pem_err = _scrub_git_diff_if_pem(
+                    ws_dir, rel, wt_out, "HEAD", None, dirty_raw=raw_map.get(rel)
+                )
+                if pem_err is not None:
+                    return _git_error_result(mode_label, prev_entry, pem_err, last_sha=last_sha, head_sha=head_sha)
+                pre_redacted = pre_redacted or w_red
                 parts.append(wt_out)
                 strategy = f"{strategy}+DIRTY" if parts[:-1] else "DIRTY_WORKING_TREE"
             else:
@@ -673,34 +1269,92 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
                         last_sha=last_sha,
                         head_sha=head_sha,
                     )
-                if ls_out.strip() and rel in files_meta:
-                    raw, _ = stable_read(ws_dir, rel)
-                    parts.append(raw.decode("utf-8", errors="replace"))
+                if ls_out.strip() and rel in raw_map:
+                    parts.append(raw_map[rel].decode("utf-8", errors="replace"))
                     strategy = "UNTRACKED_WORKING_TREE"
 
         combined = "\n".join(p for p in parts if p)
         if not combined:
+            next_completed_files.add(rel)
             continue
-        cleaned, redacted = _scrub_snippet(combined)
+
+        raw_diff = combined.encode("utf-8")
+        raw_diff_sha = digest(raw_diff)
+        start_offset = 0
+        pc_row = prev_pc_files.get(rel) if isinstance(prev_pc_files.get(rel), dict) else None
+        if (
+            pc_row is not None
+            and pc_row.get("diff_sha256") == raw_diff_sha
+            and 0 < pc_row.get("raw_offset", 0) < len(raw_diff)
+        ):
+            start_offset = pc_row["raw_offset"]
+        elif pc_row is not None and pc_row.get("diff_sha256") == raw_diff_sha and pc_row.get("raw_offset", 0) >= len(raw_diff):
+            next_completed_files.add(rel)
+            continue
+
+        min_slice_budget = min(256, MAX_FILE_DIFF_BYTES) if file_entries else len(_TRUNCATION_MARKER_BYTES) + 1
+        if ws_budget < min_slice_budget:
+            ws_truncated = True
+            next_pending_files[rel] = {
+                "raw_offset": start_offset,
+                "diff_sha256": raw_diff_sha,
+                "strategy": strategy,
+            }
+            continue
+
         cap = min(MAX_FILE_DIFF_BYTES, ws_budget)
-        bounded, file_trunc = _truncate_utf8(cleaned, cap)
+        bounded, next_off, file_trunc, redacted = _slice_raw_utf8_chunk(raw_diff, start_offset, cap)
         byte_len = len(bounded.encode("utf-8"))
         ws_budget -= byte_len
         total_bytes += byte_len
         if file_trunc:
             ws_truncated = True
+            next_pending_files[rel] = {
+                "raw_offset": next_off,
+                "diff_sha256": raw_diff_sha,
+                "strategy": strategy,
+            }
+        else:
+            next_completed_files.add(rel)
         file_entries.append({
             "path": rel,
             "strategy": strategy,
             "bytes": byte_len,
+            "raw_start_offset": start_offset,
+            "raw_end_offset": next_off,
+            "raw_total_bytes": len(raw_diff),
             "truncated": file_trunc,
-            "redacted": redacted,
+            "redacted": bool(redacted or pre_redacted),
             "diff": bounded,
         })
 
-    if watermark_status == "INITIAL_BASELINE":
+    has_more = bool(next_pending_files)
+    if has_more:
+        out_wm_status = "PARTIAL_CURSOR"
+        prev_files_keep = prev_entry.get("files", {}) if isinstance(prev_entry, dict) and isinstance(prev_entry.get("files"), dict) else {}
+        prev_cap_keep = prev_entry.get("capsule_sha256") if isinstance(prev_entry, dict) else None
+        next_watermark = {
+            "mode": "git",
+            "last_git_head": last_sha,
+            "capsule_sha256": prev_cap_keep,
+            "files": prev_files_keep,
+            "pending_cursor": {
+                "mode": "git",
+                "base_git_head": last_sha,
+                "target_git_head": head_sha,
+                "commits_emitted": True,
+                "dirty_cursor": bool(include_dirty and last_sha == head_sha),
+                "completed_files": sorted(next_completed_files),
+                "files": next_pending_files,
+            },
+        }
+    else:
+        out_wm_status = watermark_status
+        next_watermark = full_target_watermark
+
+    if watermark_status == "INITIAL_BASELINE" and active_cursor is None:
         status = "INITIAL_BASELINE"
-    elif file_entries or watermark_status == "WATERMARK_RESET_REBASED":
+    elif file_entries or has_more or watermark_status == "WATERMARK_RESET_REBASED":
         status = "CHANGED"
     else:
         status = "UNCHANGED"
@@ -708,29 +1362,41 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
     return {
         "mode": mode_label,
         "status": status,
-        "watermark_status": watermark_status,
+        "watermark_status": out_wm_status,
         "last_git_head": last_sha,
         "current_git_head": head_sha,
+        "prev_pending_cursor": prev_cursor,
         "commits": commits,
         "total_diff_bytes": total_bytes,
         "truncated": ws_truncated,
+        "has_more": has_more,
         "files": file_entries,
         "next_watermark": next_watermark,
+        "full_target_watermark": full_target_watermark,
     }
 
 
 def _extract_non_git_workspace(ws_dir, prev_entry):
-    files_meta, capsule_sha = _read_workspace_signal_meta(ws_dir)
+    files_meta, capsule_sha, raw_map = _read_workspace_signal_meta(ws_dir, include_bytes=True)
     prev_capsule = prev_entry.get("capsule_sha256") if isinstance(prev_entry, dict) else None
     prev_files = prev_entry.get("files", {}) if isinstance(prev_entry, dict) and isinstance(prev_entry.get("files"), dict) else {}
-    next_watermark = {
+    prev_cursor = (
+        prev_entry.get("pending_cursor")
+        if isinstance(prev_entry, dict)
+        and isinstance(prev_entry.get("pending_cursor"), dict)
+        and prev_entry["pending_cursor"].get("mode") == "non_git"
+        and prev_entry["pending_cursor"].get("files")
+        else None
+    )
+    full_target_watermark = {
         "mode": "non_git",
         "last_git_head": None,
         "capsule_sha256": capsule_sha,
         "files": files_meta,
+        "pending_cursor": None,
     }
 
-    if prev_capsule == capsule_sha:
+    if prev_cursor is None and prev_capsule == capsule_sha:
         return {
             "mode": "non_git",
             "status": "UNCHANGED",
@@ -738,11 +1404,14 @@ def _extract_non_git_workspace(ws_dir, prev_entry):
             "last_git_head": None,
             "current_git_head": None,
             "prev_capsule_sha256": prev_capsule,
+            "prev_pending_cursor": None,
             "commits": [],
             "total_diff_bytes": 0,
             "truncated": False,
+            "has_more": False,
             "files": [],
-            "next_watermark": next_watermark,
+            "next_watermark": full_target_watermark,
+            "full_target_watermark": full_target_watermark,
         }
 
     ws_budget = MAX_WORKSPACE_DIFF_BYTES
@@ -750,83 +1419,201 @@ def _extract_non_git_workspace(ws_dir, prev_entry):
     total_bytes = 0
     file_entries = []
 
+    prev_completed_shas = dict(prev_cursor.get("completed_shas") or {}) if prev_cursor else {}
+    prev_completed_deleted = set(prev_cursor.get("completed_deleted") or []) if prev_cursor else set()
+    prev_pc_files = dict(prev_cursor.get("files") or {}) if prev_cursor else {}
+
+    next_pending_files = {}
+    next_completed_shas = {}
+    next_completed_deleted = set()
+    partial_files_meta = {k: dict(v) for k, v in prev_files.items() if isinstance(v, dict)}
+
     for rel in SIGNAL_FILES:
-        if ws_budget <= 0:
-            ws_truncated = True
-            break
         if rel not in files_meta:
-            if rel in prev_files:
-                marker = "[SIGNAL_FILE_DELETED]"
-                bounded, file_trunc = _truncate_utf8(marker, min(MAX_FILE_DIFF_BYTES, ws_budget))
-                byte_len = len(bounded.encode("utf-8"))
-                ws_budget -= byte_len
-                total_bytes += byte_len
-                if file_trunc:
+            if rel in prev_files or rel in prev_pc_files:
+                if rel in prev_completed_deleted:
+                    next_completed_deleted.add(rel)
+                    partial_files_meta.pop(rel, None)
+                    continue
+                marker_del = "[SIGNAL_FILE_DELETED]"
+                del_bytes = len(marker_del.encode("utf-8"))
+                if ws_budget < del_bytes:
                     ws_truncated = True
+                    next_pending_files[rel] = {"raw_offset": 0, "strategy": "DELETED"}
+                    continue
+                ws_budget -= del_bytes
+                total_bytes += del_bytes
+                next_completed_deleted.add(rel)
+                partial_files_meta.pop(rel, None)
                 file_entries.append({
                     "path": rel,
                     "strategy": "DELETED",
-                    "bytes": byte_len,
-                    "truncated": file_trunc,
+                    "bytes": del_bytes,
+                    "raw_start_offset": 0,
+                    "raw_end_offset": 0,
+                    "raw_total_bytes": 0,
+                    "truncated": False,
                     "redacted": False,
-                    "diff": bounded,
+                    "diff": marker_del,
                 })
             continue
+
         cur = files_meta[rel]
-        old = prev_files.get(rel) if isinstance(prev_files.get(rel), dict) else None
-        if old and old.get("sha256") == cur["sha256"]:
+        if prev_cursor is not None and prev_completed_shas.get(rel) == cur["sha256"]:
+            next_completed_shas[rel] = cur["sha256"]
+            partial_files_meta[rel] = cur
             continue
-        raw, _ = stable_read(ws_dir, rel)
+
+        old = prev_files.get(rel) if isinstance(prev_files.get(rel), dict) else None
+        pc_row = prev_pc_files.get(rel) if isinstance(prev_pc_files.get(rel), dict) else None
+        if pc_row is None and old and old.get("sha256") == cur["sha256"]:
+            next_completed_shas[rel] = cur["sha256"]
+            partial_files_meta[rel] = cur
+            continue
+
+        raw = raw_map[rel]
         old_offset = old.get("byte_offset") if old and type(old.get("byte_offset")) is int else None
         old_sha = old.get("sha256") if old else None
-        if old is None:
+
+        if pc_row is not None and pc_row.get("strategy") != "DELETED":
+            pc_off = pc_row.get("raw_offset", 0)
+            pc_limit = pc_row.get("end_limit")
+            if pc_row.get("target_sha256") == cur["sha256"]:
+                strategy = pc_row.get("strategy") or "APPENDED_TAIL"
+                target_bytes = raw[:pc_limit] if (type(pc_limit) is int and 0 <= pc_limit <= len(raw)) else raw
+                start_offset = min(pc_off, len(target_bytes))
+            elif (
+                0 < pc_off <= len(raw)
+                and pc_row.get("prefix_sha256")
+                and digest(raw[:pc_off]) == pc_row.get("prefix_sha256")
+            ):
+                # File grew by pure append while paging -> continue seamlessly from pc_off without data loss.
+                strategy = "APPENDED_TAIL"
+                target_bytes = raw
+                start_offset = pc_off
+            else:
+                strategy = "REWRITTEN_FULL_BOUNDED"
+                target_bytes = raw
+                start_offset = 0
+        elif old is None:
             strategy = "INITIAL_BASELINE_BOUNDED"
-            snippet = raw.decode("utf-8", errors="replace")
+            target_bytes = raw
+            start_offset = 0
         elif old_offset is not None and 0 < old_offset < len(raw) and digest(raw[:old_offset]) == old_sha:
             strategy = "APPENDED_TAIL"
-            snippet = raw[old_offset:].decode("utf-8", errors="replace")
+            target_bytes = raw
+            start_offset = old_offset
         elif rel == "CHANGELOG.md" and old_offset is not None and len(raw) > old_offset:
             added_len = len(raw) - old_offset
             if digest(raw[added_len:]) == old_sha:
                 strategy = "TOP_INSERTED_BOUNDED"
-                snippet = raw[:added_len].decode("utf-8", errors="replace")
+                target_bytes = raw[:added_len]
+                start_offset = 0
             else:
                 strategy = "REWRITTEN_FULL_BOUNDED"
-                snippet = raw.decode("utf-8", errors="replace")
+                target_bytes = raw
+                start_offset = 0
         else:
             strategy = "REWRITTEN_FULL_BOUNDED"
-            snippet = raw.decode("utf-8", errors="replace")
+            target_bytes = raw
+            start_offset = 0
 
-        cleaned, redacted = _scrub_snippet(snippet)
+        if start_offset >= len(target_bytes):
+            next_completed_shas[rel] = cur["sha256"]
+            partial_files_meta[rel] = cur
+            continue
+
+        min_slice_budget = min(256, MAX_FILE_DIFF_BYTES) if file_entries else len(_TRUNCATION_MARKER_BYTES) + 1
+        if ws_budget < min_slice_budget:
+            ws_truncated = True
+            next_pending_files[rel] = {
+                "raw_offset": start_offset,
+                "end_limit": len(target_bytes),
+                "target_sha256": cur["sha256"],
+                "prefix_sha256": digest(target_bytes[:start_offset]),
+                "strategy": strategy,
+            }
+            continue
+
         cap = min(MAX_FILE_DIFF_BYTES, ws_budget)
-        bounded, file_trunc = _truncate_utf8(cleaned, cap)
+        bounded, next_off, file_trunc, redacted = _slice_raw_utf8_chunk(target_bytes, start_offset, cap)
         byte_len = len(bounded.encode("utf-8"))
         ws_budget -= byte_len
         total_bytes += byte_len
         if file_trunc:
             ws_truncated = True
+            next_pending_files[rel] = {
+                "raw_offset": next_off,
+                "end_limit": len(target_bytes),
+                "target_sha256": cur["sha256"],
+                "prefix_sha256": digest(target_bytes[:next_off]),
+                "strategy": strategy,
+            }
+            if strategy in {"APPENDED_TAIL", "INITIAL_BASELINE_BOUNDED", "REWRITTEN_FULL_BOUNDED"} and len(target_bytes) == len(raw):
+                partial_files_meta[rel] = {
+                    "sha256": digest(raw[:next_off]),
+                    "byte_offset": next_off,
+                    "line_count": len(raw[:next_off].splitlines()),
+                    "tail_sha256": digest(raw[max(0, next_off - 512):next_off]) if next_off else digest(b""),
+                }
+        else:
+            next_completed_shas[rel] = cur["sha256"]
+            partial_files_meta[rel] = cur
         file_entries.append({
             "path": rel,
             "strategy": strategy,
             "bytes": byte_len,
+            "raw_start_offset": start_offset,
+            "raw_end_offset": next_off,
+            "raw_total_bytes": len(target_bytes),
             "truncated": file_trunc,
             "redacted": redacted,
             "diff": bounded,
         })
 
-    status = "INITIAL_BASELINE" if prev_capsule is None else ("CHANGED" if file_entries else "UNCHANGED")
+    has_more = bool(next_pending_files)
+    if has_more:
+        watermark_status = "PARTIAL_CURSOR"
+        next_watermark = {
+            "mode": "non_git",
+            "last_git_head": None,
+            "capsule_sha256": prev_capsule,
+            "files": partial_files_meta,
+            "pending_cursor": {
+                "mode": "non_git",
+                "target_capsule_sha256": capsule_sha,
+                "completed_files": sorted(next_completed_shas),
+                "completed_shas": next_completed_shas,
+                "completed_deleted": sorted(next_completed_deleted),
+                "files": next_pending_files,
+            },
+        }
+    else:
+        watermark_status = "INITIAL_BASELINE" if (prev_capsule is None and prev_cursor is None) else "CAPSULE_CHANGED"
+        next_watermark = full_target_watermark
+
+    if prev_capsule is None and prev_cursor is None:
+        status = "INITIAL_BASELINE"
+    elif file_entries or has_more:
+        status = "CHANGED"
+    else:
+        status = "UNCHANGED"
+
     return {
         "mode": "non_git",
         "status": status,
-        "watermark_status": "INITIAL_BASELINE" if prev_capsule is None else "CAPSULE_CHANGED",
+        "watermark_status": watermark_status,
         "last_git_head": None,
         "current_git_head": None,
         "prev_capsule_sha256": prev_capsule,
+        "prev_pending_cursor": prev_cursor,
         "commits": [],
         "total_diff_bytes": total_bytes,
         "truncated": ws_truncated,
+        "has_more": has_more,
         "files": file_entries,
         "next_watermark": next_watermark,
+        "full_target_watermark": full_target_watermark,
     }
 
 
@@ -869,8 +1656,50 @@ def load_decision_ledger(root, *, ledger_dir=None):
     }
 
 
+def _entry_source_ids(entry):
+    seen = set()
+    ordered = []
+    raw_list = entry.get("source_ids")
+    if isinstance(raw_list, list):
+        for item in raw_list:
+            if isinstance(item, str) and item.strip():
+                key = item.strip().casefold()
+                if key not in seen:
+                    seen.add(key)
+                    ordered.append(item.strip())
+    single = entry.get("source_id")
+    if isinstance(single, str) and single.strip():
+        key = single.strip().casefold()
+        if key not in seen:
+            seen.add(key)
+            ordered.append(single.strip())
+    return ordered
+
+
+def _entry_refs(entry):
+    seen = set()
+    ordered = []
+    raw_list = entry.get("refs")
+    if isinstance(raw_list, list):
+        for item in raw_list:
+            if isinstance(item, str) and item.strip():
+                norm = " ".join(item.split())
+                key = norm.casefold()
+                if key not in seen:
+                    seen.add(key)
+                    ordered.append(norm)
+    single = entry.get("ref")
+    if isinstance(single, str) and single.strip():
+        norm = " ".join(single.split())
+        key = norm.casefold()
+        if key not in seen:
+            seen.add(key)
+            ordered.append(norm)
+    return ordered
+
+
 def filter_declined_candidates(candidates, ledger_data):
-    """Layer-1 deterministic DECLINED filter matching ONLY normalized canonical_slug or source_id."""
+    """Layer-1 deterministic DECLINED filter matching ONLY normalized canonical_slug or recorded source_ids."""
     declined_slugs = {}
     declined_sources = {}
     for entry in ledger_data.get("entries", []):
@@ -879,9 +1708,8 @@ def filter_declined_candidates(candidates, ledger_data):
         c_slug = entry.get("canonical_slug")
         if isinstance(c_slug, str) and c_slug.strip():
             declined_slugs[c_slug.strip().casefold()] = entry
-        s_id = entry.get("source_id")
-        if isinstance(s_id, str) and s_id.strip():
-            declined_sources[s_id.strip().casefold()] = entry
+        for sid in _entry_source_ids(entry):
+            declined_sources[sid.casefold()] = entry
 
     active = []
     suppressed = []
@@ -889,7 +1717,7 @@ def filter_declined_candidates(candidates, ledger_data):
         if not isinstance(cand, dict):
             raise ValueError("each candidate must be a JSON object")
         c_slug = str(cand.get("canonical_slug") or "").strip().casefold()
-        s_id = str(cand.get("source_id") or "").strip().casefold()
+        cand_sids = _entry_source_ids(cand)
         if cand.get("reconsider_triggered") is True:
             active.append({**cand, "re_evaluate_triggered": True})
             continue
@@ -901,16 +1729,18 @@ def filter_declined_candidates(candidates, ledger_data):
                 "reason": declined_slugs[c_slug].get("reason", ""),
                 "reconsider_only_if": declined_slugs[c_slug].get("reconsider_only_if", ""),
             })
-        elif s_id and s_id in declined_sources:
-            suppressed.append({
-                "candidate": cand,
-                "matched_on": "source_id",
-                "ledger_slug": declined_sources[s_id]["canonical_slug"],
-                "reason": declined_sources[s_id].get("reason", ""),
-                "reconsider_only_if": declined_sources[s_id].get("reconsider_only_if", ""),
-            })
         else:
-            active.append(cand)
+            matched_entry = next((declined_sources[s.casefold()] for s in cand_sids if s.casefold() in declined_sources), None)
+            if matched_entry is not None:
+                suppressed.append({
+                    "candidate": cand,
+                    "matched_on": "source_id",
+                    "ledger_slug": matched_entry["canonical_slug"],
+                    "reason": matched_entry.get("reason", ""),
+                    "reconsider_only_if": matched_entry.get("reconsider_only_if", ""),
+                })
+            else:
+                active.append(cand)
     return {"active": active, "suppressed": suppressed}
 
 
@@ -991,6 +1821,7 @@ def evolution_diff(root, *, projects=None, include_dirty=False, ledger_dir=None)
         },
         "workspaces_scanned": len(scanned),
         "workspaces_changed": sum(1 for row in scanned.values() if row["status"] != "UNCHANGED"),
+        "workspaces_with_more": sorted(name for name, row in scanned.items() if row.get("has_more")),
         "workspaces": scanned,
         "pruned_skip_summary": {
             "skipped_count": len(skipped),
@@ -1001,11 +1832,42 @@ def evolution_diff(root, *, projects=None, include_dirty=False, ledger_dir=None)
             "declined_slugs": sorted(
                 e["canonical_slug"] for e in declined_entries if isinstance(e.get("canonical_slug"), str)
             ),
-            "declined_source_ids": sorted(
-                e["source_id"] for e in declined_entries if isinstance(e.get("source_id"), str) and e["source_id"]
-            ),
+            "declined_source_ids": sorted({
+                sid for e in declined_entries for sid in _entry_source_ids(e)
+            }),
         },
     }
+
+
+def _normalize_evaluation_block(raw_eval, c_slug):
+    if raw_eval is None:
+        return None
+    if not isinstance(raw_eval, dict):
+        raise ValueError(f"decision {c_slug!r} evaluation must be a JSON object")
+    allowed_eval_keys = frozenset({
+        "trigger_collision",
+        "quality_impact",
+        "cost_impact",
+        "regression_check",
+        "no_loss_consumer",
+        "safety_equivalence_verified",
+    })
+    extra = sorted(set(raw_eval) - allowed_eval_keys)
+    if extra:
+        raise ValueError(f"decision {c_slug!r} evaluation contains unsupported keys: {extra}")
+    cleaned = {}
+    for key, val in raw_eval.items():
+        if key == "safety_equivalence_verified":
+            if type(val) is not bool:
+                raise ValueError(f"decision {c_slug!r} evaluation.safety_equivalence_verified must be a boolean")
+            cleaned[key] = val
+        elif val is not None:
+            if not isinstance(val, str):
+                raise ValueError(f"decision {c_slug!r} evaluation.{key} must be a string")
+            norm = " ".join(val.split())
+            if norm:
+                cleaned[key] = norm
+    return cleaned or None
 
 
 def _normalize_decision_entry(raw, *, cycle_seq, run_id, timestamp):
@@ -1017,12 +1879,29 @@ def _normalize_decision_entry(raw, *, cycle_seq, run_id, timestamp):
     decision = str(raw.get("decision") or "").strip().upper()
     if decision not in VALID_DECISIONS:
         raise ValueError(f"invalid decision {decision!r}; expected one of {sorted(VALID_DECISIONS)}")
+    raw_action = raw.get("lifecycle_action")
+    if raw_action is None or (isinstance(raw_action, str) and not raw_action.strip()):
+        lifecycle_action = _DEFAULT_ACTION_BY_DECISION[decision]
+    elif isinstance(raw_action, str):
+        lifecycle_action = raw_action.strip().upper()
+    else:
+        raise ValueError(f"decision {c_slug!r} lifecycle_action must be a string")
+    if lifecycle_action not in VALID_LIFECYCLE_ACTIONS:
+        raise ValueError(
+            f"invalid lifecycle_action {lifecycle_action!r} for {c_slug!r}; expected one of {sorted(VALID_LIFECYCLE_ACTIONS)}"
+        )
     reason = " ".join(str(raw.get("reason") or "").split())
     if not reason:
         raise ValueError(f"decision {c_slug!r} requires a non-empty reason")
     source_id = raw.get("source_id")
     if source_id is not None:
         source_id = str(source_id).strip() or None
+    raw_sids = raw.get("source_ids")
+    if raw_sids is not None and (not isinstance(raw_sids, list) or any(not isinstance(x, str) for x in raw_sids)):
+        raise ValueError(f"decision {c_slug!r} source_ids must be a list of strings")
+    source_ids = _entry_source_ids({"source_id": source_id, "source_ids": raw_sids or []})
+    if source_id is None and source_ids:
+        source_id = source_ids[0]
     tags = raw.get("tags") or []
     if not isinstance(tags, list) or any(not isinstance(t, str) for t in tags):
         raise ValueError(f"decision {c_slug!r} tags must be a list of strings")
@@ -1035,22 +1914,151 @@ def _normalize_decision_entry(raw, *, cycle_seq, run_id, timestamp):
     targets = raw.get("target_projects") or []
     if not isinstance(targets, list) or any(not isinstance(t, str) for t in targets):
         raise ValueError(f"decision {c_slug!r} target_projects must be a list of strings")
+    replace_targets = raw.get("replace_target_projects", False)
+    if type(replace_targets) is not bool:
+        raise ValueError(f"decision {c_slug!r} replace_target_projects must be a boolean")
     ref = raw.get("ref")
     if ref is not None:
         ref = " ".join(str(ref).split()) or None
-    return {
+    raw_refs = raw.get("refs")
+    if raw_refs is not None and (not isinstance(raw_refs, list) or any(not isinstance(x, str) for x in raw_refs)):
+        raise ValueError(f"decision {c_slug!r} refs must be a list of strings")
+    refs = _entry_refs({"ref": ref, "refs": raw_refs or []})
+    if ref is None and refs:
+        ref = refs[0]
+
+    category = raw.get("category")
+    if category is not None:
+        if not isinstance(category, str):
+            raise ValueError(f"decision {c_slug!r} category must be a string")
+        category = category.strip().lower() or None
+    replaced_by = raw.get("replaced_by")
+    if replaced_by is not None:
+        if not isinstance(replaced_by, str):
+            raise ValueError(f"decision {c_slug!r} replaced_by must be a string")
+        replaced_by = " ".join(replaced_by.split()) or None
+    evaluation = _normalize_evaluation_block(raw.get("evaluation"), c_slug)
+
+    # Validate Controlled Self-Pruning safety & 4-axis No-Loss invariants.
+    out = {
         "canonical_slug": c_slug,
         "source_id": source_id,
+        "source_ids": source_ids,
         "decision": decision,
+        "lifecycle_action": lifecycle_action,
         "reason": reason,
         "tags": clean_tags,
         "reconsider_only_if": reconsider,
         "target_projects": sorted({t.strip() for t in targets if t.strip()}),
         "ref": ref,
+        "refs": refs,
         "cycle_seq": cycle_seq,
         "run_id": run_id,
         "updated_at": timestamp,
     }
+    if category is not None:
+        out["category"] = category
+    if replaced_by is not None:
+        out["replaced_by"] = replaced_by
+    if evaluation is not None:
+        out["evaluation"] = evaluation
+    if replace_targets:
+        out["_replace_target_projects"] = True
+    _validate_pruning_invariants(out)
+    return out
+
+
+def _validate_pruning_invariants(entry, *, prior_category=None, prior_tags=None):
+    """Enforce protected safety/fallback exemptions (category + tags) and 4-axis No-Loss evaluation."""
+    c_slug = entry.get("canonical_slug")
+    decision = entry.get("decision")
+    lifecycle_action = entry.get("lifecycle_action")
+    evaluation = entry.get("evaluation") if isinstance(entry.get("evaluation"), dict) else None
+    replaced_by = entry.get("replaced_by")
+
+    prior_norm = prior_category.strip().lower() if isinstance(prior_category, str) and prior_category.strip() else None
+    cur_norm = entry.get("category").strip().lower() if isinstance(entry.get("category"), str) and entry.get("category").strip() else None
+    if prior_norm in PROTECTED_SAFETY_CATEGORIES and cur_norm != prior_norm:
+        raise ValueError(
+            f"cannot downgrade or remove protected safety/fallback category {prior_norm!r} for {c_slug!r}"
+        )
+
+    cur_tags = {t.strip().lower() for t in (entry.get("tags") or []) if isinstance(t, str) and t.strip()}
+    prev_tags = {t.strip().lower() for t in (prior_tags or []) if isinstance(t, str) and t.strip()}
+    dropped_protected_tags = sorted((prev_tags & PROTECTED_SAFETY_CATEGORIES) - cur_tags)
+    if dropped_protected_tags:
+        raise ValueError(
+            f"cannot remove protected safety/fallback tag {dropped_protected_tags[0]!r} for {c_slug!r}"
+        )
+
+    effective_categories = {c for c in (cur_norm, prior_norm) if c} | cur_tags | prev_tags
+    protected_hits = sorted(effective_categories & PROTECTED_SAFETY_CATEGORIES)
+    if lifecycle_action in _PRUNING_MUTATION_ACTIONS and protected_hits:
+        needs_replacement = lifecycle_action in {"PRUNE", "REPLACE", "MERGE"}
+        has_equiv = bool(evaluation and evaluation.get("safety_equivalence_verified") is True)
+        if not has_equiv or (needs_replacement and not replaced_by):
+            req_msg = (
+                "non-empty replaced_by and evaluation.safety_equivalence_verified=true"
+                if needs_replacement
+                else "evaluation.safety_equivalence_verified=true"
+            )
+            raise ValueError(
+                f"protected safety/fallback category {protected_hits[0]!r} for {c_slug!r} cannot apply "
+                f"lifecycle_action={lifecycle_action} without {req_msg}"
+            )
+
+    if decision == "ADOPTED" and lifecycle_action in _PRUNING_MUTATION_ACTIONS:
+        required_eval = ("no_loss_consumer", "regression_check", "quality_impact", "cost_impact")
+        missing_eval = [k for k in required_eval if not (evaluation and evaluation.get(k))]
+        if missing_eval:
+            raise ValueError(
+                f"adopted lifecycle_action={lifecycle_action} for {c_slug!r} requires evaluation fields: "
+                + ", ".join(missing_eval)
+            )
+
+
+def _merge_decision_entry(prev, current):
+    """Merge an updated decision on the same canonical_slug while preserving multi-source provenance and history."""
+    merged = dict(current)
+    replace_targets = bool(merged.pop("_replace_target_projects", False))
+    if prev is None:
+        _validate_pruning_invariants(merged)
+        return merged
+
+    combined_sids = _entry_source_ids({"source_ids": _entry_source_ids(prev) + _entry_source_ids(merged)})
+    merged["source_ids"] = combined_sids
+    if not merged.get("source_id") and combined_sids:
+        merged["source_id"] = combined_sids[-1]
+
+    combined_refs = _entry_refs({"refs": _entry_refs(prev) + _entry_refs(merged)})
+    merged["refs"] = combined_refs
+    if not merged.get("ref") and combined_refs:
+        merged["ref"] = combined_refs[-1]
+
+    prev_tags = prev.get("tags") if isinstance(prev.get("tags"), list) else []
+    merged["tags"] = sorted(set(prev_tags) | set(merged.get("tags") or []))
+
+    if not replace_targets:
+        prev_targets = prev.get("target_projects") if isinstance(prev.get("target_projects"), list) else []
+        merged["target_projects"] = sorted(set(prev_targets) | set(merged.get("target_projects") or []))
+
+    if "category" not in merged and prev.get("category"):
+        merged["category"] = prev["category"]
+
+    # Re-validate safety/fallback & 4-axis pruning invariants AFTER inheriting/merging prior category & tags!
+    _validate_pruning_invariants(merged, prior_category=prev.get("category"), prior_tags=prev.get("tags"))
+
+    prior_history = [h for h in (prev.get("history") or []) if isinstance(h, dict)]
+    prior_snap = {
+        "cycle_seq": prev.get("cycle_seq", 0),
+        "run_id": prev.get("run_id"),
+        "decision": prev.get("decision"),
+        "lifecycle_action": prev.get("lifecycle_action") or _DEFAULT_ACTION_BY_DECISION.get(prev.get("decision"), "ADD"),
+        "updated_at": prev.get("updated_at"),
+    }
+    prior_history.append(prior_snap)
+    merged["history"] = prior_history[-_MAX_DECISION_HISTORY:]
+    return merged
 
 
 def _md_cell(text, max_len=90):
@@ -1058,6 +2066,14 @@ def _md_cell(text, max_len=90):
     if len(clean) > max_len:
         return clean[: max_len - 3].rstrip() + "..."
     return clean or "-"
+
+
+def _format_reason_with_action(row):
+    reason = str(row.get("reason") or "-")
+    action = str(row.get("lifecycle_action") or "").upper()
+    if action and action not in {"ADD", "DEFER", "REJECT_PROPOSAL"}:
+        return f"[{action}] {reason}"
+    return reason
 
 
 def _render_ledger_body(declined, deferred, adopted, *, cycle_seq, archived_count, max_reason=80):
@@ -1075,7 +2091,7 @@ def _render_ledger_body(declined, deferred, adopted, *, cycle_seq, archived_coun
         for row in declined:
             lines.append(
                 f"| `{row['canonical_slug']}` | `{_md_cell(row.get('source_id') or '-', 32)}` "
-                f"| {_md_cell(row.get('reason'), max_reason)} | {_md_cell(row.get('reconsider_only_if'), 60)} |"
+                f"| {_md_cell(_format_reason_with_action(row), max_reason)} | {_md_cell(row.get('reconsider_only_if'), 60)} |"
             )
     else:
         lines.append("| _none_ | - | - | - |")
@@ -1090,7 +2106,7 @@ def _render_ledger_body(declined, deferred, adopted, *, cycle_seq, archived_coun
         for row in deferred:
             lines.append(
                 f"| `{row['canonical_slug']}` | `{_md_cell(row.get('source_id') or '-', 32)}` "
-                f"| {_md_cell(row.get('reason'), max_reason)} | {_md_cell(row.get('reconsider_only_if'), 60)} |"
+                f"| {_md_cell(_format_reason_with_action(row), max_reason)} | {_md_cell(row.get('reconsider_only_if'), 60)} |"
             )
     else:
         lines.append("| _none_ | - | - | - |")
@@ -1106,7 +2122,7 @@ def _render_ledger_body(declined, deferred, adopted, *, cycle_seq, archived_coun
             targets = ", ".join(row.get("target_projects") or []) or "core"
             lines.append(
                 f"| `{row['canonical_slug']}` | `{row.get('cycle_seq', 0)}` "
-                f"| {_md_cell(targets, 32)} | {_md_cell(row.get('reason'), max_reason)} |"
+                f"| {_md_cell(targets, 32)} | {_md_cell(_format_reason_with_action(row), max_reason)} |"
             )
     else:
         lines.append("| _none_ | - | - | - |")
@@ -1183,7 +2199,7 @@ def _project_ledger_markdown(ledger_data, ledger_sha):
     return full_md, newly_archived
 
 
-def _verify_existing_projection_guard(root_path, md_rel, *, force_projection=False):
+def _verify_existing_projection_guard(root_path, md_rel, *, json_rel=None, force_projection=False):
     target = safe_path(root_path, md_rel)
     if not target.exists() and not target.is_symlink():
         return
@@ -1206,6 +2222,7 @@ def _verify_existing_projection_guard(root_path, md_rel, *, force_projection=Fal
             f"{md_rel} header does not match GENERATED format (manual edit detected); "
             "reconcile into DECISION_LEDGER.json or pass --force-projection"
         )
+    expected_ledger_sha = match.group(1)
     expected_body_sha = match.group(2)
     actual_body_sha = digest(body_text.encode("utf-8"))
     if actual_body_sha != expected_body_sha:
@@ -1213,6 +2230,21 @@ def _verify_existing_projection_guard(root_path, md_rel, *, force_projection=Fal
             f"{md_rel} body was manually edited outside DECISION_LEDGER.json; "
             "reconcile edits into DECISION_LEDGER.json or pass --force-projection"
         )
+    if json_rel is not None:
+        json_target = safe_path(root_path, json_rel)
+        if not json_target.exists() and not json_target.is_symlink():
+            raise ValueError(
+                f"{md_rel} exists on disk without source {json_rel}; "
+                "restore DECISION_LEDGER.json or pass --force-projection"
+            )
+        _check_not_link(json_target)
+        _, actual_json_sha = stable_read(root_path, json_rel)
+        if actual_json_sha != expected_ledger_sha:
+            raise ValueError(
+                f"{md_rel} header sha256 is out of sync with {json_rel} "
+                "(direct JSON edit or incomplete prior projection detected); "
+                "pass --force-projection after verifying DECISION_LEDGER.json"
+            )
 
 
 def _render_adopted_archive_md(archived_rows):
@@ -1235,19 +2267,52 @@ def _decisions_fingerprint(normalized_entries):
         {
             "canonical_slug": item["canonical_slug"],
             "source_id": item["source_id"],
+            "source_ids": item.get("source_ids", []),
             "decision": item["decision"],
+            "lifecycle_action": item.get("lifecycle_action"),
             "reason": item["reason"],
             "tags": item["tags"],
             "reconsider_only_if": item["reconsider_only_if"],
             "target_projects": item["target_projects"],
             "ref": item["ref"],
+            "refs": item.get("refs", []),
+            "category": item.get("category"),
+            "replaced_by": item.get("replaced_by"),
+            "evaluation": item.get("evaluation"),
         }
         for item in sorted(normalized_entries, key=lambda r: (r["canonical_slug"], r["decision"]))
     ]
     return digest(json_bytes(canonical))
 
 
-def _find_existing_run_snapshot(root_path, evo_rel, clean_run_id, expected_dec_sha, *, expected_cycle=None):
+def _ledger_content_sha256(ledger_obj, *, exclude_run_id=None):
+    recs = {}
+    for rid, row in (ledger_obj.get("recorded_runs") or {}).items():
+        if rid == exclude_run_id and isinstance(row, dict):
+            recs[rid] = {k: v for k, v in row.items() if k != "ledger_content_sha256"}
+        else:
+            recs[rid] = row
+    return digest(json_bytes({
+        "schema_version": ledger_obj.get("schema_version", 1),
+        "cycle_seq": ledger_obj.get("cycle_seq"),
+        "entries": ledger_obj.get("entries", []),
+        "archived_adopted": ledger_obj.get("archived_adopted", []),
+        "recorded_runs": recs,
+    }))
+
+
+def _watermark_plan_fingerprint(*, advance_watermarks, ack_truncated, truncated_ack_projects, planned_watermarks):
+    return digest(json_bytes({
+        "advance_watermarks": bool(advance_watermarks),
+        "ack_truncated": bool(ack_truncated),
+        "truncation_acknowledged": sorted(set(truncated_ack_projects or [])),
+        "watermark_targets": planned_watermarks or {},
+    }))
+
+
+def _find_existing_run_snapshot(
+    root_path, evo_rel, clean_run_id, expected_dec_sha, *, expected_cycle=None, expected_wm_sha=None
+):
     runs_dir = safe_path(root_path, f"{evo_rel}/runs")
     if not runs_dir.is_dir() or runs_dir.is_symlink() or is_junction(runs_dir):
         return None
@@ -1268,6 +2333,13 @@ def _find_existing_run_snapshot(root_path, evo_rel, clean_run_id, expected_dec_s
             f"incomplete or truncated snapshot for run_id {clean_run_id!r} at {cand_rel}; "
             "inspect and move aside before retrying"
         )
+    if expected_wm_sha is not None:
+        wm_match = re.search(r"^<!-- watermark_plan_sha256=([0-9a-f]{64}) -->\r?$", text, re.MULTILINE)
+        if wm_match is None or wm_match.group(1) != expected_wm_sha:
+            raise ValueError(
+                f"existing uncommitted snapshot for run_id {clean_run_id!r} at {cand_rel} "
+                "has different watermark plan or --ack-truncated flag"
+            )
     if expected_cycle is not None:
         cm = re.search(r"^- \*\*Cycle Sequence:\*\* `(\d+)`$", text, re.MULTILINE)
         if cm is None or int(cm.group(1)) != expected_cycle:
@@ -1286,13 +2358,25 @@ def _watermark_matches_target(saved_entry, target_wm):
         saved_entry.get("mode") == target_wm.get("mode")
         and saved_entry.get("last_git_head") == target_wm.get("last_git_head")
         and saved_entry.get("capsule_sha256") == target_wm.get("capsule_sha256")
+        and saved_entry.get("pending_cursor") == target_wm.get("pending_cursor")
     )
 
 
-def _plan_watermark_updates(root_path, layout, *, scoped_projects, diff_report, include_dirty, ledger_dir):
+def _plan_watermark_updates(
+    root_path,
+    layout,
+    *,
+    scoped_projects,
+    diff_report,
+    include_dirty,
+    ledger_dir,
+    ack_truncated=False,
+):
     state = _load_evolution_state(root_path, layout)
     ws_state = dict(state.get("workspaces", {}))
     planned = {}
+    truncated_ack_projects = []
+
     if diff_report is not None:
         source_workspaces = diff_report["workspaces"]
         if scoped_projects is not None:
@@ -1306,7 +2390,14 @@ def _plan_watermark_updates(root_path, layout, *, scoped_projects, diff_report, 
             clean_pid = _validate_project_child_name(pid)
             if not isinstance(row, dict) or row.get("status") == "ERROR":
                 continue
-            next_wm = row.get("next_watermark")
+            has_more = bool(row.get("has_more"))
+            if ack_truncated and has_more and isinstance(row.get("full_target_watermark"), dict):
+                next_wm = row["full_target_watermark"]
+                truncated_ack_projects.append(clean_pid)
+            else:
+                next_wm = row.get("next_watermark")
+                if ack_truncated and row.get("truncated"):
+                    truncated_ack_projects.append(clean_pid)
             if not isinstance(next_wm, dict):
                 continue
             prev_saved = ws_state.get(clean_pid)
@@ -1319,6 +2410,17 @@ def _plan_watermark_updates(root_path, layout, *, scoped_projects, diff_report, 
                     raise ValueError(
                         f"stale diff_report for workspace {clean_pid!r}: capsule watermark changed since diff"
                     )
+                saved_cursor = prev_saved.get("pending_cursor")
+                if "prev_pending_cursor" in row:
+                    if saved_cursor != row.get("prev_pending_cursor"):
+                        raise ValueError(
+                            f"stale diff_report for workspace {clean_pid!r}: partial cursor changed since diff"
+                        )
+                elif saved_cursor:
+                    raise ValueError(
+                        f"stale diff_report for workspace {clean_pid!r}: missing prev_pending_cursor "
+                        "for active partial cursor; re-run evolution-diff"
+                    )
             planned[clean_pid] = next_wm
     else:
         diff_snapshot = evolution_diff(
@@ -1328,9 +2430,20 @@ def _plan_watermark_updates(root_path, layout, *, scoped_projects, diff_report, 
             ledger_dir=ledger_dir,
         )
         for pid, row in diff_snapshot["workspaces"].items():
-            if row.get("status") == "ERROR" or not isinstance(row.get("next_watermark"), dict):
+            if row.get("status") == "ERROR":
                 continue
-            planned[pid] = row["next_watermark"]
+            has_more = bool(row.get("has_more"))
+            if ack_truncated and has_more and isinstance(row.get("full_target_watermark"), dict):
+                next_wm = row["full_target_watermark"]
+                truncated_ack_projects.append(pid)
+            else:
+                next_wm = row.get("next_watermark")
+                if ack_truncated and row.get("truncated"):
+                    truncated_ack_projects.append(pid)
+            if not isinstance(next_wm, dict):
+                continue
+            planned[pid] = next_wm
+
     if planned:
         preview_ws = dict(ws_state)
         for pid, wm in planned.items():
@@ -1340,7 +2453,7 @@ def _plan_watermark_updates(root_path, layout, *, scoped_projects, diff_report, 
                 "watermark_cycle_seq": 1,
             }
         validate_evolution_state_data({"schema_version": 1, "workspaces": preview_ws})
-    return planned
+    return planned, sorted(set(truncated_ack_projects))
 
 
 def evolution_record(
@@ -1354,6 +2467,7 @@ def evolution_record(
     diff_report=None,
     advance_watermarks=True,
     include_dirty=False,
+    ack_truncated=False,
     force_projection=False,
     now=None,
     authorize_write=None,
@@ -1405,9 +2519,7 @@ def evolution_record(
 
     # Fixed lock order: config lock (when advancing watermarks) -> ledger lock.
     with outer_lock_ctx, file_lock(ledger_lock_path):
-        # Pre-flight projection guard BEFORE writing anything on disk.
-        _verify_existing_projection_guard(root_path, md_rel, force_projection=force_projection)
-
+        # Load ledger first to detect idempotent replay after a mid-step crash between JSON and MD writes.
         ledger = load_decision_ledger(root_path, ledger_dir=ledger_dir)
         recorded_runs = dict(ledger.get("recorded_runs", {}))
         probe_normalized = [
@@ -1417,10 +2529,37 @@ def evolution_record(
         dec_sha = _decisions_fingerprint(probe_normalized)
 
         is_replay = clean_run_id in recorded_runs
+        prev_rec = recorded_runs.get(clean_run_id) if is_replay else None
+        disk_json_matches_canonical = False
+        if (
+            is_replay
+            and isinstance(prev_rec, dict)
+            and prev_rec.get("decisions_sha256") == dec_sha
+            and prev_rec.get("cycle_seq") == ledger["cycle_seq"]
+            and isinstance(prev_rec.get("ledger_content_sha256"), str)
+            and prev_rec.get("ledger_content_sha256") == _ledger_content_sha256(ledger, exclude_run_id=clean_run_id)
+        ):
+            jt = safe_path(root_path, json_rel)
+            if _check_not_link(jt) and jt.is_file():
+                _, disk_sha = stable_read(root_path, json_rel)
+                disk_json_matches_canonical = disk_sha == digest(json_bytes(ledger))
+        verified_inflight_replay = disk_json_matches_canonical
+        # Pre-flight projection guard BEFORE writing anything on disk (skip JSON-vs-MD mismatch ONLY on verified
+        # unaltered in-flight replay where raw on-disk JSON bytes match canonical serialization and content hash).
+        _verify_existing_projection_guard(
+            root_path,
+            md_rel,
+            json_rel=None if verified_inflight_replay else json_rel,
+            force_projection=force_projection,
+        )
+
         if is_replay:
-            prev_rec = recorded_runs[clean_run_id]
             if not isinstance(prev_rec, dict) or prev_rec.get("decisions_sha256") != dec_sha:
                 raise ValueError(f"run_id {clean_run_id!r} was already recorded with different decisions")
+            if "ack_truncated" in prev_rec and bool(prev_rec["ack_truncated"]) != bool(ack_truncated):
+                raise ValueError(f"run_id {clean_run_id!r} was already recorded with different --ack-truncated flag")
+            if "advance_watermarks" in prev_rec and bool(prev_rec["advance_watermarks"]) != bool(advance_watermarks):
+                raise ValueError(f"run_id {clean_run_id!r} was already recorded with different advance_watermarks flag")
             # Idempotent retry after JSON commit: finish projections and non-superseded watermarks without incrementing cycle_seq.
             next_cycle = ledger["cycle_seq"]
             run_cycle = prev_rec.get("cycle_seq") if type(prev_rec.get("cycle_seq")) is int else next_cycle
@@ -1439,23 +2578,28 @@ def evolution_record(
                 if isinstance(prev_rec.get("watermark_targets"), dict)
                 else {}
             )
+            truncated_ack_projects = (
+                list(prev_rec.get("truncation_acknowledged", []))
+                if isinstance(prev_rec.get("truncation_acknowledged"), list)
+                else []
+            )
             if final_ledger.get("archived_adopted"):
                 _atomic_write_bytes(root_path, archive_rel, _render_adopted_archive_md(final_ledger["archived_adopted"]).encode("utf-8"))
             _atomic_write_bytes(root_path, md_rel, md_bytes)
         else:
             # Validate diff_report / scoped_projects BEFORE writing snapshot or ledger.
-            planned_watermarks = (
-                _plan_watermark_updates(
+            if advance_watermarks:
+                planned_watermarks, truncated_ack_projects = _plan_watermark_updates(
                     root_path,
                     layout,
                     scoped_projects=scoped_projects,
                     diff_report=diff_report,
                     include_dirty=include_dirty,
                     ledger_dir=ledger_dir,
+                    ack_truncated=ack_truncated,
                 )
-                if advance_watermarks
-                else {}
-            )
+            else:
+                planned_watermarks, truncated_ack_projects = {}, []
 
             next_cycle = ledger["cycle_seq"] + 1
             run_cycle = next_cycle
@@ -1479,10 +2623,20 @@ def evolution_record(
                 for item in decisions
             ]
 
-            # Merge into active entries by canonical_slug.
+            # Merge into active entries (and latest archived entry on slug resurrection) preserving provenance,
+            # history, and protected safety/fallback categories & tags.
             by_slug = {row["canonical_slug"].casefold(): row for row in ledger["entries"]}
+            archived_by_slug = {}
+            for arow in ledger.get("archived_adopted", []):
+                if isinstance(arow, dict) and isinstance(arow.get("canonical_slug"), str):
+                    ak = arow["canonical_slug"].casefold()
+                    prev_a = archived_by_slug.get(ak)
+                    if prev_a is None or arow.get("cycle_seq", 0) >= prev_a.get("cycle_seq", 0):
+                        archived_by_slug[ak] = arow
             for item in normalized:
-                by_slug[item["canonical_slug"].casefold()] = item
+                slug_key = item["canonical_slug"].casefold()
+                prior_row = by_slug[slug_key] if slug_key in by_slug else archived_by_slug.get(slug_key)
+                by_slug[slug_key] = _merge_decision_entry(prior_row, item)
             merged_entries = sorted(by_slug.values(), key=lambda r: (r["decision"], r["canonical_slug"]))
 
             # Pre-compute rollover so JSON and MD stay 100% consistent.
@@ -1501,8 +2655,19 @@ def evolution_record(
                 final_entries = merged_entries
                 final_archived = list(ledger.get("archived_adopted", []))
 
+            wm_plan_sha = _watermark_plan_fingerprint(
+                advance_watermarks=advance_watermarks,
+                ack_truncated=ack_truncated,
+                truncated_ack_projects=truncated_ack_projects,
+                planned_watermarks=planned_watermarks,
+            )
             existing_snap = _find_existing_run_snapshot(
-                root_path, evo_rel, clean_run_id, dec_sha, expected_cycle=next_cycle
+                root_path,
+                evo_rel,
+                clean_run_id,
+                dec_sha,
+                expected_cycle=next_cycle,
+                expected_wm_sha=wm_plan_sha,
             )
             if existing_snap is not None:
                 snapshot_rel = existing_snap
@@ -1512,25 +2677,33 @@ def evolution_record(
                 # STEP 1: Write immutable Snapshot (exclusive 'xb' prevents clobbering existing run snapshot).
                 snap_lines = [
                     f"<!-- decisions_sha256={dec_sha} -->",
+                    f"<!-- watermark_plan_sha256={wm_plan_sha} -->",
                     f"# Evolution Radar Snapshot — {clean_run_id}",
                     "",
                     f"- **Timestamp (UTC):** `{now_iso}`",
                     f"- **Cycle Sequence:** `{next_cycle}`",
                     f"- **Summary:** {summary.strip() or 'No additional summary provided.'}",
                     f"- **Decisions Recorded:** `{len(normalized)}`",
+                ]
+                if truncated_ack_projects:
+                    snap_lines.append(
+                        f"- **Truncation Acknowledged (`--ack-truncated`):** `{', '.join(truncated_ack_projects)}`"
+                    )
+                snap_lines.extend([
                     "",
                     "## Decisions",
-                    "| Slug | Decision | Source ID | Reason |",
-                    "|---|---|---|---|",
-                ]
+                    "| Slug | Decision | Action | Source ID | Reason |",
+                    "|---|---|---|---|---|",
+                ])
                 if normalized:
                     for item in normalized:
                         snap_lines.append(
                             f"| `{item['canonical_slug']}` | `{item['decision']}` "
+                            f"| `{item.get('lifecycle_action', 'ADD')}` "
                             f"| `{_md_cell(item.get('source_id') or '-', 32)}` | {_md_cell(item['reason'], 120)} |"
                         )
                 else:
-                    snap_lines.append("| _none_ | - | - | - |")
+                    snap_lines.append("| _none_ | - | - | - | - |")
                 snap_lines.append(f"<!-- snapshot_complete_sha256={dec_sha} -->")
                 snap_bytes = ("\n".join(snap_lines) + "\n").encode("utf-8")
                 snap_target = safe_path(root_path, snapshot_rel)
@@ -1562,9 +2735,13 @@ def evolution_record(
                 "cycle_seq": next_cycle,
                 "watermark_seq": run_wm_seq,
                 "decisions_sha256": dec_sha,
+                "watermark_plan_sha256": wm_plan_sha,
+                "advance_watermarks": bool(advance_watermarks),
+                "ack_truncated": bool(ack_truncated),
                 "snapshot_path": snapshot_rel,
                 "recorded_at": now_iso,
                 "watermark_targets": planned_watermarks,
+                "truncation_acknowledged": truncated_ack_projects,
             }
             final_ledger = {
                 "schema_version": 1,
@@ -1573,6 +2750,9 @@ def evolution_record(
                 "archived_adopted": final_archived,
                 "recorded_runs": recorded_runs,
             }
+            recorded_runs[clean_run_id]["ledger_content_sha256"] = _ledger_content_sha256(
+                final_ledger, exclude_run_id=clean_run_id
+            )
             ledger_bytes = json_bytes(final_ledger)
             ledger_sha = digest(ledger_bytes)
             md_text, _ = _project_ledger_markdown(final_ledger, ledger_sha)
@@ -1587,6 +2767,7 @@ def evolution_record(
         # STEP 3 (LAST): Advance Watermarks + last_scan_at monotonically so any crash in Steps 1-2
         # preserves deltas while replaying an older superseded run never regresses newer watermarks.
         watermarks_updated = 0
+        pending_cursor_workspaces = []
         if advance_watermarks:
             state = _load_evolution_state(root_path, layout)
             ws_state = dict(state.get("workspaces", {}))
@@ -1606,6 +2787,13 @@ def evolution_record(
                     "watermark_cycle_seq": run_wm_seq,
                 }
                 watermarks_updated += 1
+            pending_cursor_workspaces = sorted(
+                pid
+                for pid, row in ws_state.items()
+                if isinstance(row, dict)
+                and isinstance(row.get("pending_cursor"), dict)
+                and row["pending_cursor"].get("files")
+            )
             if watermarks_updated > 0 or not is_replay:
                 new_state = {
                     "schema_version": 1,
@@ -1619,12 +2807,28 @@ def evolution_record(
             if not is_replay:
                 prefs["evolution_radar"]["last_scan_at"] = now_iso
                 prefs["evolution_radar"]["snooze_until"] = None
+                prefs["evolution_radar"]["last_recorded_run_id"] = clean_run_id
                 validate_user_preferences_data(prefs)
                 _atomic_write_bytes(root_path, prefs_rel, json_bytes(prefs))
-            elif prefs["evolution_radar"].get("last_scan_at") is None:
-                prefs["evolution_radar"]["last_scan_at"] = replay_recorded_at
-                validate_user_preferences_data(prefs)
-                _atomic_write_bytes(root_path, prefs_rel, json_bytes(prefs))
+            else:
+                evo_block = prefs["evolution_radar"]
+                prefs_run_done = evo_block.get("last_recorded_run_id") == clean_run_id
+                is_latest_run = run_cycle >= ledger["cycle_seq"] and run_wm_seq >= cur_top_seq
+                needs_finalize = (
+                    is_latest_run
+                    and not prefs_run_done
+                    and (
+                        evo_block.get("last_scan_at") is None
+                        or "last_recorded_run_id" in evo_block
+                        or evo_block.get("last_scan_at") != replay_recorded_at
+                    )
+                )
+                if needs_finalize:
+                    evo_block["last_scan_at"] = replay_recorded_at
+                    evo_block["snooze_until"] = None
+                    evo_block["last_recorded_run_id"] = clean_run_id
+                    validate_user_preferences_data(prefs)
+                    _atomic_write_bytes(root_path, prefs_rel, json_bytes(prefs))
 
     return {
         "status": "RECORDED",
@@ -1638,5 +2842,198 @@ def evolution_record(
         "ledger_md_lines": len(md_text.splitlines()),
         "ledger_sha256": ledger_sha,
         "watermarks_updated": watermarks_updated,
+        "pending_partial_workspaces": pending_cursor_workspaces,
+        "truncation_acknowledged": truncated_ack_projects,
         "write_order": ["snapshot", "ledger", "watermark" if advance_watermarks else "watermark_skipped"],
+    }
+
+
+def evaluate_skill_ablation(root, skill_id, *, queries=None, host="codex", project_scope="GENERAL"):
+    """Zero-token counterfactual ablation report supporting Controlled Self-Pruning (routing + cost + portability)."""
+    from . import catalog
+    from .router import route
+
+    if not isinstance(skill_id, str) or not skill_id.strip():
+        raise ValueError("skill_id must be a non-empty string")
+    target_id = skill_id.strip()
+
+    root_path = Path(root).resolve(strict=True)
+    layout = detect_layout(root_path)
+    reg_rel = catalog.OSS_REGISTRY if layout.mode == "oss" else catalog.REGISTRY_V2
+    index = read_json(root_path, reg_rel)
+    mech_rel = catalog.OSS_MECHANISMS if layout.mode == "oss" else catalog.MECHANISMS
+    mechanisms = read_json(root_path, mech_rel) if (root_path / mech_rel).is_file() else None
+    valid_scopes = catalog.valid_project_scopes(root_path)
+
+    canonical = index.get("canonical") or []
+    target_row = next((row for row in canonical if row.get("id") == target_id), None)
+    if target_row is None:
+        return {
+            "status": "NOT_FOUND",
+            "skill_id": target_id,
+            "present": False,
+            "layout": layout.mode,
+        }
+
+    # Build deterministic counterfactual query set: explicit queries + skill id/name/triggers + mechanism cluster peers.
+    eval_queries = []
+    seen_q = set()
+
+    def _add_q(q):
+        if isinstance(q, str) and q.strip():
+            norm = " ".join(q.split())
+            key = norm.casefold()
+            if key not in seen_q:
+                seen_q.add(key)
+                eval_queries.append(norm)
+
+    if queries:
+        for q in queries:
+            _add_q(q)
+    _add_q(target_id)
+    if target_row.get("name") and target_row.get("name") != target_id:
+        _add_q(target_row["name"])
+    for trig in (target_row.get("positive_triggers") or [])[:6]:
+        _add_q(trig)
+    if target_row.get("description"):
+        desc_words = [w for w in re.findall(r"[A-Za-z0-9][A-Za-z0-9_-]{2,}", target_row["description"])][:8]
+        if desc_words:
+            _add_q(" ".join(desc_words))
+    if isinstance(mechanisms, dict):
+        for cluster in mechanisms.get("clusters", []):
+            members = set(cluster.get("canonical_owner") or []) | set(cluster.get("siblings_or_aliases") or [])
+            if target_id in members:
+                for peer in sorted(members):
+                    if peer != target_id:
+                        _add_q(peer)
+                for phrases in (cluster.get("distinct_mechanism") or {}).values():
+                    for ph in (phrases or [])[:2]:
+                        _add_q(ph)
+
+    ablated_index = {
+        **index,
+        "canonical": [row for row in canonical if row.get("id") != target_id],
+    }
+
+    selected_with = 0
+    unique_wins = []
+    clean_fallbacks = []
+    potential_shadowing_or_ties = []
+
+    for q in eval_queries:
+        res_with = route(
+            index,
+            q,
+            host=host,
+            mechanisms=mechanisms,
+            valid_scopes=valid_scopes,
+            project_scope=project_scope,
+        )
+        res_without = route(
+            ablated_index,
+            q,
+            host=host,
+            mechanisms=mechanisms,
+            valid_scopes=valid_scopes,
+            project_scope=project_scope,
+        )
+        p_with = (res_with.get("primary") or {}).get("id")
+        p_without = (res_without.get("primary") or {}).get("id")
+        st_with = res_with.get("status")
+        st_without = res_without.get("status")
+
+        if p_with == target_id:
+            selected_with += 1
+            if st_without == "NO_MATCH":
+                unique_wins.append({"query": q, "without_status": st_without})
+            elif st_without == "SELECTED" and p_without and p_without != target_id:
+                clean_fallbacks.append({"query": q, "fallback_skill": p_without})
+            else:
+                unique_wins.append({"query": q, "without_status": st_without, "without_primary": p_without})
+        elif st_with == "NEEDS_REVIEW" and st_without == "SELECTED" and p_without:
+            potential_shadowing_or_ties.append({
+                "query": q,
+                "effect": "TIE_RESOLVED_WHEN_DISABLED",
+                "without_primary": p_without,
+            })
+
+    skill_rel = target_row.get("path")
+    linked_ref_count = len(target_row.get("references") or [])
+    if not isinstance(skill_rel, str) or not skill_rel.strip():
+        return {
+            "status": "MISSING_FILE",
+            "skill_id": target_id,
+            "present": False,
+            "layout": layout.mode,
+            "error": f"registry entry for {target_id!r} has empty skill path",
+        }
+    cand_path = safe_path(root_path, skill_rel)
+    if not _check_not_link(cand_path) or not cand_path.is_file():
+        return {
+            "status": "MISSING_FILE",
+            "skill_id": target_id,
+            "present": False,
+            "layout": layout.mode,
+            "path": skill_rel,
+            "error": f"skill file missing on disk: {skill_rel}",
+        }
+    raw_md, _ = stable_read(root_path, skill_rel)
+    skill_bytes = len(raw_md)
+    skill_lines = len(raw_md.splitlines())
+
+    deps = list(target_row.get("dependencies") or [])
+    has_mcp_dep = any(isinstance(d, str) and d.strip().casefold().startswith("mcp:") for d in deps)
+    is_core_partition = (
+        (layout.mode == "oss" and isinstance(skill_rel, str) and skill_rel.startswith("skills/core/"))
+        or "CORE" in (target_row.get("project_scopes") or [])
+    )
+
+    if is_core_partition or (len(unique_wins) > 0 and not potential_shadowing_or_ties):
+        automated_signal = "PROTECTED_CORE_OR_UNIQUE_VALUE"
+    elif len(unique_wins) > 0 and potential_shadowing_or_ties:
+        automated_signal = "MIXED_UNIQUE_VALUE_WITH_TIES"
+    elif potential_shadowing_or_ties:
+        automated_signal = "CANDIDATE_FOR_MERGE_OR_SIMPLIFY"
+    else:
+        automated_signal = "CANDIDATE_FOR_PRUNE_NEEDS_QUALITY_CHECK"
+
+    return {
+        "status": "OK",
+        "skill_id": target_id,
+        "present": True,
+        "layout": layout.mode,
+        "host": host,
+        "project_scope": project_scope,
+        "routing_ablation": {
+            "queries_tested": len(eval_queries),
+            "selected_with_skill": selected_with,
+            "unique_wins": unique_wins,
+            "clean_fallbacks": clean_fallbacks,
+            "potential_shadowing_or_ties": potential_shadowing_or_ties,
+        },
+        "footprint_cost": {
+            "skill_md_bytes": skill_bytes,
+            "skill_md_lines": skill_lines,
+            "linked_ref_count": linked_ref_count,
+            "estimated_tokens": (skill_bytes + 3) // 4,
+        },
+        "portability_and_deps": {
+            "license": target_row.get("license"),
+            "dependencies": deps,
+            "has_mcp_dep": has_mcp_dep,
+            "supported_hosts": target_row.get("supported_hosts"),
+            "project_scopes": target_row.get("project_scopes"),
+        },
+        "pruning_rubric": {
+            "automated_signal": automated_signal,
+            "mandatory_human_checks": [
+                "behavioral_output_quality_vs_baseline",
+                "downstream_consumer_trace",
+                "regression_suite_pass",
+            ],
+            "note": (
+                "Routing ablation alone never authorizes PRUNE; pair with real-task output quality, "
+                "context/maintenance cost, No-Loss consumer mapping, and safety/fallback exemption checks."
+            ),
+        },
     }

@@ -108,7 +108,7 @@
       "ref": "main",
       "license": "Apache-2.0",
       "vendored": true,
-      "notes": "3 Apache-2.0 skills (anthropic-pdf from upstream skills/pdf, mcp-builder, skill-creator) vendored under skills/third-party/anthropic-skills/. doc-coauthoring remains unvendored because anthropics/skills lacks a root LICENSE and skills/doc-coauthoring has no LICENSE.txt.",
+      "notes": "3 portable Apache-2.0 skills (anthropic-pdf from upstream skills/pdf, mcp-builder, skill-creator) vendored under skills/third-party/anthropic-skills/. Additional upstream Apache-2.0 packs (docx/xlsx/pptx requiring external npm docx, LibreOffice, and Poppler; discernment-nudge) remain unvendored by default and can be synced on demand into local_catalog/ via skills-sync.",
       "commit": "6e83444ffacecd38b93d1be8381967de84a427f6"
     },
     {
@@ -120,6 +120,24 @@
       "vendored": true,
       "notes": "1 curated Apache-2.0 skill (cli-creator with explicit LICENSE.txt) vendored under skills/third-party/openai-skills/.",
       "commit": "49f948faa9258a0c61caceaf225e179651397431"
+    },
+    {
+      "id": "anthropic-knowledge-work-plugins",
+      "repo": "anthropics/knowledge-work-plugins",
+      "url": "https://github.com/anthropics/knowledge-work-plugins",
+      "ref": "main",
+      "license": "Apache-2.0",
+      "vendored": false,
+      "notes": "Optional Apache-2.0 non-coding domain packs (legal, finance, bio-research, data, product-management, sales, marketing, operations, customer-support, productivity, enterprise-search). Kept unvendored under the Zero-Orphan MCP-Skill Rule because plugins declare optional enterprise MCP connectors; sync on demand into local_catalog/ via skills-sync."
+    },
+    {
+      "id": "anthropic-claude-plugins",
+      "repo": "anthropics/claude-plugins-official",
+      "url": "https://github.com/anthropics/claude-plugins-official",
+      "ref": "main",
+      "license": "Apache-2.0",
+      "vendored": false,
+      "notes": "Optional Apache-2.0 official plugin and skill directory. Kept unvendored by default to preserve zero-orphan MCP hygiene and lean routing; sync on demand into local_catalog/ via skills-sync."
     }
   ]
 }
