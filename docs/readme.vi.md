@@ -21,7 +21,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/workflow-hero-vi-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="assets/workflow-hero-vi.svg" />
-    <img alt="ArborGraft Quy trình 5 chặng kỷ luật (PDL-5W): Chat /arborgraft-new -> Duyệt Gate 1 -> Duyệt Gate 2 -> W1-W2 Khám phá &amp; Phản biện khóa kế hoạch -> W3 Xây dựng cô lập -> W4 QA mù &amp; W5 Xuất xưởng độc lập" src="assets/workflow-hero-vi.svg" width="100%" />
+    <img alt="ArborGraft Kiến Trúc Quy Trình Thân Lõi &amp; Nhánh Ghép: Lõi Quản Trị Chung (Cổng Phê Duyệt, Không Gian Cô Lập, QA Độc Lập, Cắt Tỉa Chọn Lọc) ghép vào Nhánh Dự Án Cô Lập (Khởi tạo /arborgraft-new -> Gate 1 -> Gate 2 -> W1-W5), xuất ra Thành Phẩm Độc Lập và vòng Tự Tiến Hóa Có Quản Trị" src="assets/workflow-hero-vi.svg" width="100%" />
   </picture>
 </p>
 

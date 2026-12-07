@@ -21,7 +21,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-hero-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/workflow-hero.svg" />
-    <img alt="ArborGraft 5-Phase Agentic Workflow (PDL-5W): Chat /arborgraft-new -> Gate 1 Approval -> Gate 2 Review -> W1-W2 Recon &amp; Plan Red-Team Lock -> W3 Isolated Build -> W4 Blind QA &amp; W5 Standalone Ship" src="docs/assets/workflow-hero.svg" width="100%" />
+    <img alt="ArborGraft Tree &amp; Graft Workflow Architecture: Shared Core Governance (Approval Gates, Isolated Workspaces, Independent QA, Selective Pruning) grafting into Isolated Project Branch (Onboarding /arborgraft-new -> Gate 1 -> Gate 2 -> W1-W5), outputting a Standalone Product and opt-in Governed Self-Evolution loop" src="docs/assets/workflow-hero.svg" width="100%" />
   </picture>
 </p>
 
