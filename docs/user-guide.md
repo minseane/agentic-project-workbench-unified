@@ -1,9 +1,9 @@
-# APWU User Guide (English)
+# ArborGraft User Guide (English)
 
-Welcome to **Agentic Project Workbench Unified (`APWU`)** (`wb.py` / `workbench_core`). This guide walks both newcomers and experienced engineers through clean-clone setup, `/new` (`/apwu-new`) onboarding, `PDP` presets, and daily workflows.
+Welcome to **ArborGraft** — *The Governed Self-Evolving Universal Agentic Project Workbench* *(formerly `APWU`; `wb.py` / `workbench_core`)*. This guide walks both newcomers and experienced engineers through clean-clone setup, `/arborgraft-new` (and legacy `/apwu-new`) onboarding, `PDP` presets, and daily workflows. See [Project Profile](project-profile.md) for the official architectural identity.
 
 ### Three Parts to Know Before You Start
-- **APWU Core:** The shared, verified harness foundation (`src/`, `skills/`, `presets/`, `templates/`).
+- **ArborGraft Core:** The shared, verified harness foundation (`src/`, `skills/`, `presets/`, `templates/`).
 - **Project Branch (`workspaces/<id>/`):** Your isolated workspace containing project goals, decisions, registers, and optional `_project/pdp.json`.
 - **Final Product (`Output Ownership`):** The app, tool, research report, or pipeline you ship inside `deliverables/` belongs `100%` to you (MIT-licensed workbench; free for closed-source or commercial distribution, zero Core runtime dependency).
 - **No `JOB` JSON Memorization Needed:** You can begin in plain language; the AI agent drafts and validates the initial `JOB` file for you after Gate 1.
@@ -15,34 +15,34 @@ Welcome to **Agentic Project Workbench Unified (`APWU`)** (`wb.py` / `workbench_
 Requirements: **Python 3.11–3.15** (`0` third-party Python dependencies required for the core).
 
 ```bash
-git clone https://github.com/minseane/agentic-project-workbench-unified.git
-cd agentic-project-workbench-unified
+git clone https://github.com/minseane/arborgraft.git
+cd arborgraft
 python -B wb.py --json doctor
 python -B wb.py --json verify-core --portable
 ```
 
 - `doctor` checks Python version, path length warnings on Windows, active host detection (`detected_host` / `detected_host_source`), lint status, passive Evolution Radar cadence (`evolution_radar`), and QA fallback availability without spending LLM tokens. Pass `--check-update` (`python -B wb.py --json doctor --check-update`) for an opt-in read-only check for newer GitHub releases (`0` silent network calls; see [UPGRADE.md](../UPGRADE.md)), or `--check-workspaces` to inspect dangling `work/staging/` directories, expired `FileLease`s, and extra git worktrees.
-- `verify-core --portable` runs `lint (L01–L08) -> validate (86 skills, 0 mandatory MCP deps) -> doctor -> unittest` cleanly on a fresh clone.
+- `verify-core --portable` runs `lint (L01–L08) -> validate (89 skills, 0 mandatory MCP deps) -> doctor -> unittest` cleanly on a fresh clone.
 - Optional: run `python -B wb.py --json sync-capabilities --dry-run --include-utilities` to preview local ADE CLIs and optional non-AI utilities (`nlm`, `pandoc`, `rg`) without modifying tracked files.
 
 ---
 
-## 2. Starting a Project with `/new` (`/apwu-new`)
+## 2. Starting a Project with `/arborgraft-new` (Legacy `/apwu-new` Supported)
 
 Trigger onboarding using your host's native skill syntax (see [docs/new-onboarding.md](new-onboarding.md) for the full contract):
 
 | Host ADE / CLI | Onboarding Trigger |
 |---|---|
-| **Antigravity IDE / OpenCode / Claude Code** | `/apwu-new` (or natural chat) |
-| **Codex CLI** | `$apwu-new` (`/` is reserved for built-in CLI commands) or natural chat |
-| **Cursor** | `@apwu-new` / `@docs/new-onboarding.md` (or `/apwu-new` if configured) or natural chat |
-| **Universal (every ADE)** | Natural chat (*"Read `AGENTS.md` and `docs/new-onboarding.md`, start APWU onboarding"*) |
+| **Antigravity IDE / OpenCode / Claude Code** | `/arborgraft-new` (legacy `/apwu-new` or natural chat) |
+| **Codex CLI** | `$arborgraft-new` (`/` is reserved for built-in CLI commands; legacy `$apwu-new` or natural chat) |
+| **Cursor** | `@arborgraft-new` / `@docs/new-onboarding.md` (legacy `@apwu-new` or natural chat) |
+| **Universal (every ADE)** | Natural chat (*"Read `AGENTS.md` and `docs/new-onboarding.md`, start ArborGraft onboarding"*) |
 
 ### Quick Copy-Paste Examples
 - **Starting from a rough idea:**
-  > `/apwu-new` I want to build a small offline CLI tool to organize invoice PDFs on Windows. Simple setup, strict privacy, guide me step by step.
+  > `/arborgraft-new` I want to build a small offline CLI tool to organize invoice PDFs on Windows. Simple setup, strict privacy, guide me step by step.
 - **Adopting an existing repo + design plan:**
-  > `/apwu-new` Adopting an existing app repo at `<path>` with plan at `docs/plan.md`. Offline-first on Windows, protect private data, keep token quota tight, strict QA before build.
+  > `/arborgraft-new` Adopting an existing app repo at `<path>` with plan at `docs/plan.md`. Offline-first on Windows, protect private data, keep token quota tight, strict QA before build.
 
 ### Why Onboarding Stops Twice (Gate 1 & Gate 2)
 Onboarding **does not** immediately code your app in the same turn. It separates:
@@ -75,7 +75,7 @@ Onboarding **does not** immediately code your app in the same turn. It separates
 Browse [presets/INDEX.md](../presets/INDEX.md) for lifecycle guidance (`PDL-5W`) and the **5-Preset Tooling Ecosystem Matrix** (`CLI` / `Bundled Skills` / `Optional MCP / ADE Plugins` for `research`, `software-tool`, `desktop-web-app`, `automation`, `domain-workflow`):
 - **All 5 Deep PDPs available:** `domain-workflow`, `research`, `software-tool`, `desktop-web-app`, and `automation` (plus thin alias `build-project`).
 - **Pinning a PDP cleanly:** Keep `PROJECT.json` on schema v1 and pin your preset in `workspaces/<id>/_project/pdp.json` with `pdp_id`, `pdp_version`, `pdp_sha256`, and `local_overlay_paths`. Always preview diffs against `presets/presets_manifest.json` before updating so your local customizations are never overwritten.
-- **Zero-Orphan MCP-Skill Rule & Optional MCPs:** Public Starter does **not** pre-install any MCP server, so all `86` bundled skills carry `0` mandatory `mcp:*` dependencies. Optional MCPs (`basic-memory`, `context7`, `serena`, `playwright`, `chrome-devtools`, `markitdown`, `github`, `firecrawl`, Google Workspace) are surfaced during Stage 1 Tool Discovery (`presets/INDEX.md`) and installed/paired with skills only when you opt in.
+- **Zero-Orphan MCP-Skill Rule & Optional MCPs:** Public Starter does **not** pre-install any MCP server, so all `89` bundled skills (`3` core + `86` third-party across `16` permissive packs) carry `0` mandatory `mcp:*` dependencies. Optional MCPs (`basic-memory`, `context7`, `serena`, `playwright`, `chrome-devtools`, `markitdown`, `github`, `firecrawl`, Google Workspace) are surfaced during Stage 1 Tool Discovery (`presets/INDEX.md`) and installed/paired with skills only when you opt in.
 - **Non-AI Utility CLIs (`domain_utility`), `Tool Discovery` & Opt-in `nlm`:** Tools like **`NotebookLM CLI` (`nlm`)**, `pandoc`, or `rg` stay strictly project-optional. During Stage 1 `Tool Discovery` (**only after initial intake passes `AMBIGUOUS_STOP`**), the agent probes what is already installed (`sync-capabilities --dry-run --include-utilities`). With explicit Gate 1 **Cloud Data-Egress** approval and native login (`nlm login`), verified programmatic `nlm` subcommands include `nlm notebook create`, `nlm source add <id> --file <path> --wait`, `nlm source list`, `nlm notebook query`, `nlm cross query`, `nlm research start`, `nlm report create`, `nlm mindmap create`, and `nlm data-table create`.
 - **Optional Big-3 Web-AI Context Bridge (`pack-context` & `ingest-return`):** For long external synthesis or deep review in manual browser sessions (`chatgpt_web`, `claude_web`, `gemini_web`), use `python -B wb.py --json pack-context --project my-app --job <JOB> --track qa-r1 --brief <MD> --file <EXCERPT> --provider chatgpt_web` (requires Dual Group `D` Data-Egress unlock: `external_data_egress` removed from `forbidden_side_effects` AND `approval_gates.data_egress == "APPROVED"`). Quarantine external answers strictly as `UNTRUSTED_EXTERNAL_RETURN` via `python -B wb.py --json ingest-return --project my-app --job <JOB> --track qa-r1 --file <RETURN.zip_or_md> --gate <GATE>`.
 - **Neutral Runtime Config & Local Policies:** Public Starter ships `config/runtime_profiles.json` with neutral defaults (`forbidden_opaque_aliases: []`, `model_effort_caps: {}`) and supports `xhigh` effort when supported by your host CLI. Add custom alias or model-effort caps anytime in git-ignored `config/runtime_profiles.local.json`.
@@ -99,5 +99,5 @@ Browse [presets/INDEX.md](../presets/INDEX.md) for lifecycle guidance (`PDL-5W`)
 
 ## 6. Shipped & Verified vs Planned
 
-- **Shipped & verified (`v1.4.2`):** **MIT-licensed** (`Copyright (c) 2026 Minsea`, explicit `100%` Output Ownership) `wb.py` / `workbench_core` stdlib engine for **Python 3.11–3.15** (`verify-core`, `doctor [--check-update] [--check-workspaces]`, `route`, `load`, `project [create --mixin | ready | lock-plan | reopen]`, `pack-context`, `ingest-return`, `skills-sync`, `sync-capabilities`, `evolution-status`, `evolution-toggle`, `evolution-diff`, `evolution-record`), Step 0 `/apwu-new` (`5` entry classes including `W5_EXISTING_DISPATCH`) + `research/00_onboarding_recon.md` + atomic `project ready` + `project lock-plan` + `W5` 3-Level Causal Nested Regression, **`86` verified permissive OSS skills (`0` mandatory `mcp:*` deps across `12` packs)** + OSS `mechanisms.json` tie-breaking, **all `5` deep `PDP` presets + closed 7-primitive Cross-Preset Mixins (`<= 2`)**, opt-out Living Evolution Radar, Web-AI offline bridge behind Dual Group `D` lock, neutral config-driven `runtime_profiles.json`, `7`-Intent communication protocol, human-first README EN/VI showcase with Light/Dark SVG hero diagrams & Terminal preview, and `verify-core --portable`.
+- **Shipped & verified (`v1.5.0`):** **ArborGraft** *(formerly `APWU`)* **MIT-licensed** (`Copyright (c) 2026 Minsea`, explicit `100%` Output Ownership) `wb.py` / `workbench_core` stdlib engine (`arborgraft` + legacy `workbench-core` console scripts) for **Python 3.11–3.15** (`verify-core`, `doctor [--check-update] [--check-workspaces]`, `route`, `load`, `project [create --mixin | ready | lock-plan | reopen]`, `pack-context`, `ingest-return`, `skills-sync`, `sync-capabilities`, `evolution-status`, `evolution-toggle`, `evolution-diff`, `evolution-record`, `skill-ablation`), Step 0 `/arborgraft-new` (legacy `/apwu-new` alias; `5` entry classes including `W5_EXISTING_DISPATCH`) + `research/00_onboarding_recon.md` + atomic `project ready` + `project lock-plan` + `W5` 3-Level Causal Nested Regression, **`89` verified permissive OSS skills (`3` core + `86` third-party across `16` packs, `0` mandatory `mcp:*` deps)** + `19` curated sources + OSS `mechanisms.json` tie-breaking, **all `5` deep `PDP` presets + closed 7-primitive Cross-Preset Mixins (`<= 2`)**, lossless `PARTIAL_CURSOR` Evolution Radar + Controlled Self-Pruning + `skill-ablation`, lossless 5-Axis -> `Volume × Risk` sizing + `7/7` BMAD v7.2 reconciliation + `RESUME FIRST — RE-DISPATCH LAST` Interrupted-Dispatch Reconciliation, optional [Antigravity Native Adapter](adapters/antigravity.md), official [Project Profile](project-profile.md), Web-AI offline bridge behind Dual Group `D` lock, neutral config-driven `runtime_profiles.json`, `7`-Intent communication protocol, human-first README EN/VI showcase with Light/Dark SVG hero diagrams & Terminal preview, and `verify-core --portable`.
 - **Open roadmap:** Additional verified OSS skill packs, IDE projections for emerging coding assistants, and real-world cross-project workflow polish.

@@ -281,13 +281,25 @@ def resolve_library_root(root):
     if _has_library_dirs(root_path):
         return root_path
 
-    env_root = os.environ.get("WORKBENCH_LIBRARY_ROOT")
+    env_var_name = None
+    env_root = None
+    for candidate_var in ("WORKBENCH_LIBRARY_ROOT", "ARBORGRAFT_LIBRARY_ROOT"):
+        val = os.environ.get(candidate_var)
+        if val:
+            env_var_name = candidate_var
+            env_root = val
+            break
     if env_root:
         candidate = Path(env_root)
-        if _is_clean_dir(candidate):
-            resolved = candidate.resolve(strict=True)
-            if _has_library_dirs(resolved):
-                return resolved
+        if not _is_clean_dir(candidate):
+            raise ValueError(f"invalid {env_var_name}: {env_root!r} (must be an existing absolute non-symlink directory)")
+        resolved = candidate.resolve(strict=True)
+        if not _has_library_dirs(resolved):
+            raise ValueError(
+                f"invalid {env_var_name}: {env_root!r} "
+                "(missing 02_SKILL_LIBRARY/local_catalog or 02_SKILL_LIBRARY/source_archives)"
+            )
+        return resolved
 
     try:
         proc = subprocess.run(

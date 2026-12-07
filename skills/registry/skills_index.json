@@ -159,6 +159,46 @@
       "compatibility": null,
       "demotion_reason": null,
       "dependencies": [],
+      "description": "Ranks rival explanations of a question by which one the evidence contradicts least (Heuer's Analysis of Competing Hypotheses — ACH — CIA), then names the single piece of evidence the ranking hinges on. Use when a question has two or more plausible explanations and confirmation bias would be costly — \"why is adoption stalling?\", \"is this signal real or just noise?\", \"which of these causes explains the drop?\", or before a headline conclusion ships. Not for factual single-answer questions (use `grounded-answer`) or when only one hypothesis exists.",
+      "id": "analysis-of-competing-hypotheses",
+      "issues": [
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "analysis-of-competing-hypotheses",
+      "license": "MIT",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "category": "decision-strategy",
+        "method": "Analysis of Competing Hypotheses (ACH)",
+        "origin": "Richards J. Heuer Jr., CIA — developed in the late 1970s, collected in Psychology of Intelligence Analysis, 1999",
+        "version": "2.0.0"
+      },
+      "name": "analysis-of-competing-hypotheses",
+      "partition": "third-party",
+      "path": "skills/third-party/radarist-analytic-skills/analysis-of-competing-hypotheses/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "reference_hashes": {},
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "cb566d5e7754c915df740a42d3759f11f2c6da2146c6aecb46ec1ca91f8f5ed9",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "radarist-analytic-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
       "description": "Use this skill whenever the user wants to do anything with PDF files. This includes reading or extracting text/tables from PDFs, combining or merging multiple PDFs into one, splitting PDFs apart, rotating pages, adding watermarks, creating new PDFs, filling PDF forms, encrypting/decrypting PDFs, extracting images, and OCR on scanned PDFs to make them searchable. If the user mentions a .pdf file or asks to produce one, use this skill.",
       "id": "anthropic-pdf",
       "issues": [
@@ -229,63 +269,39 @@
       "variants": []
     },
     {
-      "allowed-tools": [
-        "Bash",
-        "Read",
-        "Write",
-        "Edit",
-        "Glob",
-        "Grep",
-        "WebSearch",
-        "AskUserQuestion",
-        "Bash(~/.claude/skills/gstack/bin/gstack-skill-load:*)"
-      ],
+      "allowed-tools": null,
       "compatibility": null,
-      "conflicts_with": [
-        "plan-canvas",
-        "plan-ceo-review",
-        "plan-eng-review",
-        "planning-and-task-breakdown",
-        "to-spec",
-        "writing-plans"
-      ],
       "demotion_reason": null,
       "dependencies": [],
-      "description": "Auto-review pipeline — runs the CEO, design, eng and DX reviews in order (lean run: one reviewer), auto-deciding. Use for: run all reviews, automatic review pipeline. (gstack)",
-      "id": "autoplan",
+      "description": "Turn a user's improvement goal into a bounded benchmark-guided loop: define success and hard constraints, establish a baseline, test one-hypothesis variants, and promote the best measured admissible result with reproducible commands. Use for repeated measured improvements to correctness, quality, task completion, reliability, speed, or cost, including recursive optimization and implementation comparisons.",
+      "id": "benchmark-optimization-loop",
       "issues": [
-        "missing:license",
         "missing:compatibility",
-        "missing:metadata"
+        "missing:allowed-tools"
       ],
-      "key": "autoplan",
-      "license": null,
+      "key": "benchmark-optimization-loop",
+      "license": "MIT",
       "lifecycle_tier": "ACTIVE",
-      "metadata": null,
-      "name": "autoplan",
+      "metadata": {
+        "origin": "ECC"
+      },
+      "name": "benchmark-optimization-loop",
       "partition": "third-party",
-      "path": "skills/third-party/gstack/autoplan/SKILL.md",
+      "path": "skills/third-party/everything-claude-code/benchmark-optimization-loop/SKILL.md",
       "project_scopes": [
         "GENERAL"
       ],
       "reference_hashes": {
-        "sections/ceo-only.md": "207a159d7a5eeed41972663cb652deb864e8173349d967e1031f5783927e4eb2",
-        "sections/ceo-phase.md": "99f621efefdae45b55ee9a25347ba951bd36e557b57ba1b1e5ff68d024b8e4c2",
-        "sections/design-phase.md": "1708d75f6f48d482f0e4ccff20ef041b20bad795343436e1f417095adaa918ec",
-        "sections/dx-phase.md": "877581e4020e229ade5f33888b3ef0b6ed41f28cf597d83660264aeaafc34dd3",
-        "sections/eng-phase.md": "41878cbfca190322abf8428c4ab6e7e29d611abb92f412fdbf7183a584bec090",
-        "sections/phase-close.md": "7f1b6da860a302c2867972f622833f06f0bf65882bc50b8a96f9170667b7df7a",
-        "sections/tasks-aggregator.md": "ebea9be705958a66691b23206aa48ab035fadccbe9024feb9b3ba86ca067ef49",
-        "sections/unattended.md": "dd0ab09013161f441e6fbfb3fe0d15d24c611524e00ec5311c542f3140ee5414"
+        "references/sources.md": "64889bf5b96207ed5ea40245540025572245ce561b863e92a884256d5862879a"
       },
       "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "8ddac3034a8eac6c37cd7223b538f9f5441e95079d778c7c8d6c89d6f7f33df9",
+      "routing_evidence": null,
+      "sha256": "b179eaae200cffb54eaa5ce7f2a0f21eaca081e76373248ed1f0e666b7def0bd",
       "source": {
         "license": "MIT",
         "license_file": "LICENSE",
         "type": "third-party",
-        "upstream": "gstack"
+        "upstream": "everything-claude-code"
       },
       "source_version": "1.0.0",
       "status": "canonical",
@@ -763,6 +779,92 @@
       "compatibility": null,
       "demotion_reason": null,
       "dependencies": [],
+      "description": "Find a concept's structural twin in a distant field — to borrow a solution, or to check whether the idea already exists under another name. Use when stuck on a problem and wanting to widen the search (\"has anyone solved this shape of problem\", \"find precedent in another field\", \"what field has this same structure\", \"I'm stuck, where else does this appear\"), or when checking novelty before investing (\"is my idea actually new\", \"has this been solved elsewhere\", \"am I reinventing something\"). Two modes — OFFENSE borrows a portable solution from a far domain; DEFENSE checks whether your idea already exists. This is high-variance foraging: use it when genuinely stuck or vetting novelty, NOT as a daily driver. Grounds prior-art claims through literature-triangulation; hands the residual mismatch to gap-finder. Do NOT use for finding papers or precedent inside your own field or surveying an area (literature-triangulation), or stress-testing one chosen idea (research-idea-stress-test).",
+      "id": "cross-domain-analogy-finder",
+      "issues": [
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "cross-domain-analogy-finder",
+      "license": "MIT",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "cross-domain-analogy-finder",
+      "partition": "third-party",
+      "path": "skills/third-party/jurgendn-agent-skills/cross-domain-analogy-finder/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "reference_hashes": {
+        "calibration-set.md": "57cbae49a3dde822fffe1d3513c6952128eafa2b97e8d9b695bb9aaecd246849"
+      },
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "f2294772e484230afceb5c68ce2173da2188aef10d1eeff27b375dc60a1e5657",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "jurgendn-agent-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": "Works with any Agent Skills client. The bundled profiler requires Python 3.9+ and the standard library; ecosystem tools are optional.",
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Clean, profile, validate, reshape, and document messy tabular, text, JSON, and relational data through an evidence-first, reproducible workflow. Use when preparing data for analysis, reporting, modeling, ingestion, migration, or matching, including AI-suggested repair, entity-match review, score calibration limits, and reversible repair ledgers. Do not use for statistical modeling, dashboard design, or operating a named data platform; route those tasks to data-scientist, data-engineering, or the relevant tool skill.",
+      "id": "data-cleaning",
+      "issues": [
+        "missing:allowed-tools"
+      ],
+      "key": "data-cleaning",
+      "license": "MIT",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "domain": "data-quality-and-cleaning",
+        "source": "primary-docs-plus-orientation-article"
+      },
+      "name": "data-cleaning",
+      "partition": "third-party",
+      "path": "skills/third-party/magnus919-agent-skills/data-cleaning/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "reference_hashes": {
+        "references/ai-repair-review.md": "d0e43d55d7586a10efca765b9548174b971113e6a84f45f350f0b21fb900c5a2",
+        "references/cli-and-interactive-tools.md": "f084cf0fb76635a692d30c3d42a4742a0a828f6b498ead4f651f6c7ac390415b",
+        "references/methodology.md": "4abf1c7792c7fb14d689595c5ab74df060ebf0f9807f34a3f3628550d1002399",
+        "references/operations.md": "caa24db672d380442c5843acafff8c5d59b2e0c41bd18903d5d3d3c36da61b4b",
+        "references/sources.md": "9cde0990906ea60f9a921019766a77dd659c3225bb28d6bab29159489963e2c2",
+        "references/text-and-entity.md": "5215e130540a036b6652235d6ac110cfae0959115afc9726a3c3ff88df0eb40b",
+        "references/tool-selection.md": "445273a01f7c800984a9f4eea8d5bbb635fbf6039f280687571672fe1b3fdb54",
+        "references/validation-and-scale.md": "bd1c5a9ed0788998ed08dfeff9409be7d36e460e2661576c33f8c82fc4723334",
+        "templates/cleaning-plan.md": "c372e01e41cf3f383095de5bf63dd083e6f897543072a68e23b741f1635c6c8b",
+        "templates/quality-report.md": "e963cebb36b94ecb3988cd6bf558c9783013cb5449f3f1140de216a78a2dcfdd"
+      },
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "dbfa56418849da350ce078575b2e949843469d9e8b726ec5ecec9cc4ab9bf866",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE.md",
+        "type": "third-party",
+        "upstream": "magnus919-agent-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
       "description": "Read, study, and answer questions about long books and papers without loading the whole text into one context window, keeping page-anchored notes as a reusable workspace. Use whenever the user asks to read, study, summarize, analyze, review, or answer questions about a long book, textbook, PDF, EPUB, thesis, dissertation, survey paper, or any document of roughly 50+ pages, in any language (Vietnamese \"đọc sách\", \"tóm tắt sách\", \"phân tích luận án\"). Also use when a `{slug}-notes/` workspace from a previous session sits next to a source file and the user asks a follow-up question about that book. Not for short documents (under ~30 pages) that fit in context; read those directly.",
       "id": "deep-reader",
       "issues": [
@@ -984,9 +1086,6 @@
     {
       "allowed-tools": null,
       "compatibility": null,
-      "conflicts_with": [
-        "documentation-writer"
-      ],
       "demotion_reason": null,
       "dependencies": [],
       "description": "Write, restructure, classify, and review documentation with the Diataxis framework. Use when the user asks to create, improve, audit, or reorganize documentation of any kind: knowledge bases, help centers, onboarding guides, process docs, manuals, runbooks, product or API docs, tutorials, how-to guides, references, explanations. Also use when the user mentions Diataxis, docs taxonomy, or documentation architecture, or asks why a document feels confusing. Also use for Simplified Technical English (ASD-STE100) or controlled-language rewrites of English technical docs. Not for marketing, legal, sales, press, or fiction writing unless the user wants a Diataxis-style analysis.",
@@ -1013,7 +1112,7 @@
         "references/ste-rules.md": "34f6e8a2712c957ff0a25bc488edc48da2db7d8a23169e8eb7685c7e23fe8f31"
       },
       "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
+      "routing_evidence": null,
       "sha256": "d04434b870347aed33f91fea731ea948a04a3e799f7f78a9f28abc4aaac680f2",
       "source": {
         "license": "MIT",
@@ -1170,46 +1269,6 @@
         "license_file": "LICENSE",
         "type": "third-party",
         "upstream": "addyosmani-agent-skills"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": null,
-      "compatibility": null,
-      "conflicts_with": [
-        "diataxis-writer"
-      ],
-      "demotion_reason": null,
-      "dependencies": [],
-      "description": "Diátaxis Documentation Expert. An expert technical writer specializing in creating high-quality software documentation, guided by the principles and structure of the Diátaxis technical documentation authoring framework.",
-      "id": "documentation-writer",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:allowed-tools",
-        "missing:metadata"
-      ],
-      "key": "documentation-writer",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": null,
-      "name": "documentation-writer",
-      "partition": "third-party",
-      "path": "skills/third-party/awesome-copilot/documentation-writer/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {},
-      "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "88860e4d81fc3ab04b8a35b36593556f93a737aca980626f2435aa4597daf6e3",
-      "source": {
-        "license": "MIT",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "awesome-copilot"
       },
       "source_version": "1.0.0",
       "status": "canonical",
@@ -1761,44 +1820,6 @@
       "compatibility": null,
       "demotion_reason": null,
       "dependencies": [],
-      "description": "Keep a long-lived project's documentation from rotting by assigning existing project docs clear constitution, map, status, and history roles, then wiring the active agent harness to those canonical sources. Use in the maintain phase when docs drift from code, agents lose context between sessions, or intentional removals keep being recreated. Prefer adopting the repository's current docs structure over creating new root files. 中文触发：文档治理、活文档、项目状态追踪、防文档漂移、项目地图、健康仪表盘、删除区、长期项目治理",
-      "id": "living-docs-governance",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:allowed-tools"
-      ],
-      "key": "living-docs-governance",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": {
-        "origin": "ECC"
-      },
-      "name": "living-docs-governance",
-      "partition": "third-party",
-      "path": "skills/third-party/everything-claude-code/living-docs-governance/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {},
-      "route_enabled": true,
-      "routing_evidence": null,
-      "sha256": "fc5c19666eee0c4949e429fe012c81c47f932da4e736aa7d70463a3a3f7d632b",
-      "source": {
-        "license": "MIT",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "everything-claude-code"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": null,
-      "compatibility": null,
-      "demotion_reason": null,
-      "dependencies": [],
       "description": "Guide for creating high-quality MCP (Model Context Protocol) servers that enable LLMs to interact with external services through well-designed tools. Use when building MCP servers to integrate external APIs or services, whether in Python (FastMCP) or Node/TypeScript (MCP SDK).",
       "id": "mcp-builder",
       "issues": [
@@ -1916,10 +1937,45 @@
     {
       "allowed-tools": null,
       "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Test whether an all-green unit or property suite actually enforces a module's contract by seeding small, realistic semantic edits in a scratch copy, filtering out equivalent edits with concrete distinguishing inputs, and driving the suite to a mutation-adequate fixpoint.",
+      "id": "mutation-challenger",
+      "issues": [
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "mutation-challenger",
+      "license": "MIT",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "mutation-challenger",
+      "partition": "third-party",
+      "path": "skills/third-party/inanna-malick-agent-skills/mutation-challenger/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "reference_hashes": {
+        "references/methods.md": "5c167ab3b40a06251239b735c42c9b4b743d872ded3ec9a22277c79fe582638d"
+      },
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "523d13cb93428bc48b413622ef22d69def3702219e26f9458070568a9f8922d4",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "inanna-malick-agent-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
       "conflicts_with": [
-        "autoplan",
-        "plan-ceo-review",
-        "plan-eng-review",
         "planning-and-task-breakdown",
         "to-spec",
         "writing-plans"
@@ -1955,115 +2011,6 @@
         "license_file": "LICENSE",
         "type": "third-party",
         "upstream": "everything-claude-code"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": [
-        "Read",
-        "Grep",
-        "Glob",
-        "Bash",
-        "AskUserQuestion",
-        "WebSearch",
-        "Bash(~/.claude/skills/gstack/bin/gstack-skill-load:*)"
-      ],
-      "compatibility": null,
-      "conflicts_with": [
-        "autoplan",
-        "plan-canvas",
-        "plan-eng-review",
-        "planning-and-task-breakdown",
-        "to-spec",
-        "writing-plans"
-      ],
-      "demotion_reason": null,
-      "dependencies": [],
-      "description": "CEO/founder-mode plan review. Use for: think bigger, expand scope, strategy review. (gstack)",
-      "id": "plan-ceo-review",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:metadata"
-      ],
-      "key": "plan-ceo-review",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": null,
-      "name": "plan-ceo-review",
-      "partition": "third-party",
-      "path": "skills/third-party/gstack/plan-ceo-review/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {
-        "sections/review-sections.md": "2981970c8ad0df383f13861e7f76552587275e53ebce93462db300b5ef1899ac"
-      },
-      "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "d9c78d4028d73b97f6f91b452684b261ce85060ab921d51cfb3b7b899b0f56af",
-      "source": {
-        "license": "MIT",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "gstack"
-      },
-      "source_version": "1.0.0",
-      "status": "canonical",
-      "variants": []
-    },
-    {
-      "allowed-tools": [
-        "Read",
-        "Write",
-        "Grep",
-        "Glob",
-        "AskUserQuestion",
-        "Bash",
-        "WebSearch",
-        "Bash(~/.claude/skills/gstack/bin/gstack-skill-load:*)"
-      ],
-      "compatibility": null,
-      "conflicts_with": [
-        "autoplan",
-        "plan-canvas",
-        "plan-ceo-review",
-        "planning-and-task-breakdown",
-        "to-spec",
-        "writing-plans"
-      ],
-      "demotion_reason": null,
-      "dependencies": [],
-      "description": "Use when you plan a feature before building it, or review a plan: locks in architecture, data flow, diagrams, edge cases, test coverage and performance. Use for: plan a feature, review architecture, eng plan review. (gstack)",
-      "id": "plan-eng-review",
-      "issues": [
-        "missing:license",
-        "missing:compatibility",
-        "missing:metadata"
-      ],
-      "key": "plan-eng-review",
-      "license": null,
-      "lifecycle_tier": "ACTIVE",
-      "metadata": null,
-      "name": "plan-eng-review",
-      "partition": "third-party",
-      "path": "skills/third-party/gstack/plan-eng-review/SKILL.md",
-      "project_scopes": [
-        "GENERAL"
-      ],
-      "reference_hashes": {
-        "sections/review-sections.md": "249546693c1e75d53bd88709987aa25e1c06905b96d6c3135d58f57f24c33485"
-      },
-      "route_enabled": true,
-      "routing_evidence": "config/routing_rules.json",
-      "sha256": "e9d183916e4673732b19f649f6ba23a0c6e29356cf16b814cf141a57c2aaf290",
-      "source": {
-        "license": "MIT",
-        "license_file": "LICENSE",
-        "type": "third-party",
-        "upstream": "gstack"
       },
       "source_version": "1.0.0",
       "status": "canonical",
@@ -2116,10 +2063,7 @@
       "allowed-tools": null,
       "compatibility": null,
       "conflicts_with": [
-        "autoplan",
         "plan-canvas",
-        "plan-ceo-review",
-        "plan-eng-review",
         "to-spec",
         "writing-plans"
       ],
@@ -2288,6 +2232,49 @@
       "compatibility": null,
       "demotion_reason": null,
       "dependencies": [],
+      "description": "Distill executable reference models, refinement mappings, and high-leverage scenario generators for complex modules, verify equivalence with bounded-exhaustive and stateful property-based testing across any runtime, and reduce counterexamples to minimal native unit regressions and repairs.",
+      "id": "proptest-praxis",
+      "issues": [
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "proptest-praxis",
+      "license": "MIT",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "proptest-praxis",
+      "partition": "third-party",
+      "path": "skills/third-party/inanna-malick-agent-skills/proptest-praxis/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "reference_hashes": {
+        "references/domain-lenses.md": "ae0cf798f27a7f6efd1db5d2bf8d3ab4b1209f0d152a5b9a740c174995002276",
+        "references/go.md": "d4b869bb217936ed0648aa6d12e23eaf373eb26879469660a1fe9cc9d28e7beb",
+        "references/methods.md": "08cf1900325d66e48e4ae96da324e152cd41fb5eaeb62e44fdd1c9c1c2596c6d",
+        "references/python.md": "f445e10ea074c16dd874a8f9b1935d0ac431c0b085ae65f85a25765db4a74a19",
+        "references/rust-driver.md": "a290b3a88123dd345bd10fe0b33d66d508649c606d999c2e1c18f13198699559",
+        "references/rust.md": "c3dbd609e077e79d59ad110e2c8ac8c7f3627f22c0baaa6df099b8e0ebea7b2a"
+      },
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "17ba50a74816c668318cc387e182e3e7b754670bccf9da606691cdddcabe9971",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "inanna-malick-agent-skills"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
       "description": "Pythonic idioms, PEP 8 standards, type hints, and best practices for building robust, efficient, and maintainable Python applications. Use when writing or reviewing Python code and idiomatic structure, typing, or PEP 8 is in question.",
       "id": "python-patterns",
       "issues": [
@@ -2390,6 +2377,48 @@
         "license": "MIT",
         "type": "core",
         "upstream": "starter-core"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Recomputes the arithmetic that a document's own numbers imply — CAGR and compounding, price × volume unit economics, percentage vs percentage-point change, share-of-whole, survivorship and base-rate framing, Fermi order-of-magnitude — and flags every claim whose figures do not reproduce each other. Use when a report, pitch or press release states linked numbers — \"$6B growing to $50B at a 25% CAGR\", \"40,000 customers at $99 a month is $120M ARR\", \"conversion improved 5%\", \"run a quantitative sanity check on these figures\". Internal consistency only — not for checking a lone figure against outside sources (use `grounded-fact-check`) or sizing a market (use `estimate-market-size`).",
+      "id": "quantitative-sanity-check",
+      "issues": [
+        "missing:compatibility",
+        "missing:allowed-tools"
+      ],
+      "key": "quantitative-sanity-check",
+      "license": "MIT",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": {
+        "category": "quantitative",
+        "method": "Quantitative sanity check (internal-consistency arithmetic checklist)",
+        "origin": "Bespoke checklist built on textbook conventions — Huff 1954; Wald 1943 via Mangel & Samaniego 1984; Miller 2015",
+        "version": "2.0.0"
+      },
+      "name": "quantitative-sanity-check",
+      "partition": "third-party",
+      "path": "skills/third-party/radarist-analytic-skills/quantitative-sanity-check/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "reference_hashes": {
+        "references/checks.md": "dd0fe4fa1c22debaf0ecc00a24818af4b20bc96fc44a2c5ec0fd99219b8423eb"
+      },
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "be62b2317aea5a7828a6fd7887566e182345f7570e5c9f0af2e88e23c6595ccf",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "radarist-analytic-skills"
       },
       "source_version": "1.0.0",
       "status": "canonical",
@@ -2580,6 +2609,44 @@
         "license_file": "LICENSE",
         "type": "third-party",
         "upstream": "everything-claude-code"
+      },
+      "source_version": "1.0.0",
+      "status": "canonical",
+      "variants": []
+    },
+    {
+      "allowed-tools": null,
+      "compatibility": null,
+      "demotion_reason": null,
+      "dependencies": [],
+      "description": "Trace defects upslope to their shared architectural cause across internal and upstream repositories, pan sibling paths via generative syntactic habits, hammer candidate fixes against property suites, and eliminate whole bug classes—scaling structural refactor depth (ΔConcepts <= 0, |Type| == |ValidStates|) to maintainer latitude.",
+      "id": "root-and-branch",
+      "issues": [
+        "missing:compatibility",
+        "missing:allowed-tools",
+        "missing:metadata"
+      ],
+      "key": "root-and-branch",
+      "license": "MIT",
+      "lifecycle_tier": "ACTIVE",
+      "metadata": null,
+      "name": "root-and-branch",
+      "partition": "third-party",
+      "path": "skills/third-party/inanna-malick-agent-skills/root-and-branch/SKILL.md",
+      "project_scopes": [
+        "GENERAL"
+      ],
+      "reference_hashes": {
+        "references/methods.md": "b9ad28841c25c836881639e02d8acabe6f2b587e393b7be8e81008353fba2708"
+      },
+      "route_enabled": true,
+      "routing_evidence": null,
+      "sha256": "598b89d8c35731a5a776d983614474fb3c9e0c6c26a5d1e2a04234fb100c9424",
+      "source": {
+        "license": "MIT",
+        "license_file": "LICENSE",
+        "type": "third-party",
+        "upstream": "inanna-malick-agent-skills"
       },
       "source_version": "1.0.0",
       "status": "canonical",
@@ -3036,10 +3103,7 @@
       "allowed-tools": null,
       "compatibility": null,
       "conflicts_with": [
-        "autoplan",
         "plan-canvas",
-        "plan-ceo-review",
-        "plan-eng-review",
         "planning-and-task-breakdown",
         "writing-plans"
       ],
@@ -3214,6 +3278,7 @@
       "name": "using-superpowers",
       "negative_triggers": [
         "apwu-new",
+        "arborgraft-new",
         "bare /new",
         "step 0 triage",
         "ambiguous stop",
@@ -3410,10 +3475,7 @@
       "allowed-tools": null,
       "compatibility": null,
       "conflicts_with": [
-        "autoplan",
         "plan-canvas",
-        "plan-ceo-review",
-        "plan-eng-review",
         "planning-and-task-breakdown",
         "to-spec"
       ],
@@ -3495,13 +3557,13 @@
     }
   ],
   "counts": {
-    "active": 86,
+    "active": 89,
     "candidate": 0,
-    "canonical": 86,
+    "canonical": 89,
     "cold_archive": 0,
     "core": 3,
     "no_route": 0,
-    "third_party": 83
+    "third_party": 86
   },
   "exclusions": [],
   "layout": "oss",

@@ -171,7 +171,7 @@ class V142MitAndHardeningTests(unittest.TestCase):
                 self.assertIn("Output Ownership", txt, doc_rel)
                 self.assertIn("deliverables/", txt, doc_rel)
             idx = json.loads((ROOT / catalog.OSS_REGISTRY).read_text(encoding="utf-8"))
-            self.assertEqual(len(idx["canonical"]), 86)
+            self.assertEqual(len(idx["canonical"]), 89)
             for item in idx["canonical"]:
                 for dep in item.get("dependencies", []):
                     self.assertFalse(str(dep).casefold().startswith("mcp:"), (item["id"], dep))

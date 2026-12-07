@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: Report a reproducible bug, Windows/macOS/Linux quirk, or guardrail failure in APWU
+about: Report a reproducible bug, Windows/macOS/Linux quirk, or guardrail failure in ArborGraft (formerly APWU)
 title: "[Bug]: "
 labels: bug
 ---

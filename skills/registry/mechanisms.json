@@ -32,7 +32,6 @@
       "siblings_or_aliases": [
         "executing-plans",
         "plan-orchestrate",
-        "autoplan",
         "plan-canvas",
         "to-spec",
         "to-tickets"
@@ -84,6 +83,18 @@
           "downstream consumers",
           "regression ledger"
         ],
+        "mutation-challenger": [
+          "mutation adequacy",
+          "surviving mutants",
+          "semantic edits in a scratch copy",
+          "test the test suite"
+        ],
+        "proptest-praxis": [
+          "property-based testing",
+          "refinement mapping",
+          "bounded-exhaustive",
+          "stateful property"
+        ],
         "python-testing": [
           "python unittest",
           "python test"
@@ -96,7 +107,9 @@
       "siblings_or_aliases": [
         "python-testing",
         "ai-regression-testing",
-        "module-regression"
+        "module-regression",
+        "proptest-praxis",
+        "mutation-challenger"
       ]
     },
     {
@@ -116,6 +129,13 @@
           "5 whys",
           "without a known cause"
         ],
+        "root-and-branch": [
+          "upslope",
+          "sibling paths",
+          "whole bug classes",
+          "verb panning",
+          "leaf and tree"
+        ],
         "systematic-debugging": [
           "before proposing fixes",
           "test failure",
@@ -125,7 +145,8 @@
       },
       "siblings_or_aliases": [
         "diagnosing-bugs",
-        "problem-solver"
+        "problem-solver",
+        "root-and-branch"
       ]
     },
     {
@@ -136,11 +157,44 @@
       "cluster_id": "research",
       "demote_or_conflict": [],
       "distinct_mechanism": {
+        "analysis-of-competing-hypotheses": [
+          "competing hypotheses",
+          "fewest inconsistencies",
+          "ach matrix",
+          "pivotal evidence"
+        ],
+        "benchmark-optimization-loop": [
+          "benchmark optimization",
+          "keep-or-revert",
+          "one hypothesis per variant",
+          "bounded optimization loop"
+        ],
+        "cross-domain-analogy-finder": [
+          "structural twin",
+          "distant field",
+          "borrow a solution from a far domain",
+          "cross-domain analogy"
+        ],
+        "data-cleaning": [
+          "profile dataset",
+          "reconcile dataset",
+          "messy csv",
+          "clean messy tabular",
+          "ai-repair ledger"
+        ],
         "deep-reader": [
           "long books",
           "50+ pages",
           "textbook",
           "dissertation"
+        ],
+        "quantitative-sanity-check": [
+          "cagr",
+          "unit economics",
+          "percentage point",
+          "base-rate",
+          "fermi",
+          "quantitative sanity check"
         ],
         "research": [
           "high-trust primary sources",
@@ -155,7 +209,12 @@
       },
       "siblings_or_aliases": [
         "search-first",
-        "deep-reader"
+        "deep-reader",
+        "cross-domain-analogy-finder",
+        "analysis-of-competing-hypotheses",
+        "quantitative-sanity-check",
+        "data-cleaning",
+        "benchmark-optimization-loop"
       ]
     },
     {
@@ -209,7 +268,9 @@
         ],
         "writing-skills": [
           "creating new skills",
-          "verifying skills work"
+          "editing existing skills",
+          "verifying skills work",
+          "writing-skills"
         ]
       },
       "siblings_or_aliases": [
@@ -283,9 +344,7 @@
       "siblings_or_aliases": [
         "adr-capture",
         "docs-governance",
-        "living-docs-governance",
-        "diataxis-writer",
-        "documentation-writer"
+        "diataxis-writer"
       ]
     },
     {

@@ -13,20 +13,36 @@ INLINE_PATH = re.compile(r"(?<!\x60)\x60([^\x60\s]+)\x60(?!\x60)")
 LINK_DEF = re.compile(r"^[ ]{0,3}\[[^\]\n]+\]:[ \t]*(?:<([^>\n]+)>|([^\s\n]+))", re.MULTILINE)
 REF_TYPES = {".md", ".txt", ".rst", ".adoc", ".markdown"}
 _CORE_IMPORTED_MANIFEST = "02_SKILL_LIBRARY/registry/IMPORTED_SKILL_FILES_SHA256_MANIFEST_V0.1.json"
+_CORE_THIRD_PARTY_MANIFEST = "02_SKILL_LIBRARY/registry/THIRD_PARTY_SKILL_FILES_SHA256_MANIFEST_V0.1.json"
+
+
+def _read_manifest_hashes(root_path, manifest_rel, label):
+    manifest_path = root_path / manifest_rel
+    if not manifest_path.exists() and not manifest_path.is_symlink():
+        return {}
+    data = read_json(root_path, manifest_rel)
+    if not isinstance(data, dict) or not isinstance(data.get("files"), list):
+        raise ValueError(f"invalid {label} manifest: {manifest_rel}")
+    hashes = {}
+    for row in data["files"]:
+        if not isinstance(row, dict) or not isinstance(row.get("path"), str) or not isinstance(row.get("sha256"), str):
+            raise ValueError(f"invalid entry in {label} manifest: {manifest_rel}")
+        rel_p = row["path"]
+        sha_v = row["sha256"].lower()
+        if not HEX.fullmatch(sha_v):
+            raise ValueError(f"invalid sha256 in {label} manifest for {rel_p!r}: {manifest_rel}")
+        if rel_p in hashes:
+            raise ValueError(f"duplicate path in {label} manifest: {rel_p!r}")
+        hashes[rel_p] = sha_v
+    return hashes
 
 
 def _core_imported_reference_hashes(root_path):
-    manifest_path = root_path / _CORE_IMPORTED_MANIFEST
-    if not manifest_path.is_file():
-        return {}
-    data = read_json(root_path, _CORE_IMPORTED_MANIFEST)
-    if not isinstance(data, dict) or not isinstance(data.get("files"), list):
-        raise ValueError(f"invalid imported skill files manifest: {_CORE_IMPORTED_MANIFEST}")
-    hashes = {}
-    for row in data["files"]:
-        if isinstance(row, dict) and isinstance(row.get("path"), str) and isinstance(row.get("sha256"), str):
-            hashes[row["path"]] = row["sha256"].lower()
-    return hashes
+    return _read_manifest_hashes(root_path, _CORE_IMPORTED_MANIFEST, "imported skill files")
+
+
+def _core_third_party_reference_hashes(root_path):
+    return _read_manifest_hashes(root_path, _CORE_THIRD_PARTY_MANIFEST, "third-party skill files")
 
 
 _MAX_CANONICAL_MEMBER_BYTES = 10 * 1024 * 1024
@@ -183,6 +199,7 @@ def load(root, selection, *, approved_roots, references=(), contract=None):
     for protected_prefix in (
         "skills/core",
         "skills/third-party",
+        "02_SKILL_LIBRARY/third_party",
         "02_SKILL_LIBRARY/source_candidates",
         "02_SKILL_LIBRARY/source_variants",
         "02_SKILL_LIBRARY/local_catalog",
@@ -192,6 +209,19 @@ def load(root, selection, *, approved_roots, references=(), contract=None):
     read_root = root
     if skill_posix.startswith(("02_SKILL_LIBRARY/local_catalog/", "skills/local_catalog/")) and not (Path(root) / skill_posix).is_file():
         read_root = resolve_library_root(root)
+    is_core_third_party = skill_posix.startswith("02_SKILL_LIBRARY/third_party/")
+    tp_manifest_hashes = None
+    if is_core_third_party:
+        parts = path.parts
+        sel_id = selection.get("id")
+        if len(parts) != 5 or (isinstance(sel_id, str) and parts[3] != sel_id):
+            raise ValueError(f"non-canonical Core third-party Skill path: {skill_posix}")
+        tp_manifest_hashes = _core_third_party_reference_hashes(Path(root))
+        manifest_skill_sha = tp_manifest_hashes.get(skill_posix)
+        if manifest_skill_sha is None:
+            raise ValueError(f"Core third-party Skill missing from manifest: {skill_posix}")
+        if expected.lower() != manifest_skill_sha:
+            raise ValueError(f"Core third-party Skill hash disagrees with manifest: {skill_posix}")
     data, checksum = stable_read(read_root, skill_posix, expected)
     requested = sorted({relative(ref.removeprefix("./")).as_posix() for ref in references})
     links = _link_paths(data) if requested else set()
@@ -218,6 +248,13 @@ def load(root, selection, *, approved_roots, references=(), contract=None):
             if pinned_refs is not None and ref in pinned_refs:
                 if not isinstance(pinned_refs[ref], str) or pinned_refs[ref].lower() != expected_ref_hash:
                     raise ValueError(f"selection reference_hashes disagrees with verified archive pin: {ref}")
+        elif is_core_third_party:
+            expected_ref_hash = tp_manifest_hashes.get(full)
+            if expected_ref_hash is None:
+                raise ValueError(f"Core third-party skill reference lacks a pinned hash in manifest: {full}")
+            if pinned_refs is not None and ref in pinned_refs:
+                if not isinstance(pinned_refs[ref], str) or pinned_refs[ref].lower() != expected_ref_hash:
+                    raise ValueError(f"selection reference_hashes disagrees with third-party manifest pin: {ref}")
         elif is_core_imported:
             if core_manifest_hashes is None:
                 core_manifest_hashes = _core_imported_reference_hashes(Path(root))

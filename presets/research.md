@@ -1,6 +1,6 @@
 # PDP: `research` (`v1.2.0`)
 
-> **Reusable Process Definition Package (`PDP`)** for evidence-first research, multi-document synthesis, and empirical analysis under **Agentic Project Workbench Unified (`APWU`)**.
+> **Reusable Process Definition Package (`PDP`)** for evidence-first research, multi-document synthesis, and empirical analysis under **ArborGraft** *(formerly Agentic Project Workbench Unified / `APWU`)*.
 > Pin this preset in `_project/pdp.json` (`pdp_id: "research"`, `pdp_version: "1.2.0"`) and keep all source corpora, extraction notes, and deliverables isolated inside the branch.
 
 ---
@@ -52,7 +52,7 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
 - **`W2` Methodology, Semantic Dependency Barrier & Mandatory Plan Red-Team Gate:**
   - Route minimal skills (`route` -> `load`; on `NO_MATCH`, normalize intent to concise English keywords and query compact catalog IDs without weakening router thresholds).
   - **Semantic Dependency Barrier:** Disjoint extraction prep MAY run in parallel, but **method/taxonomy lock MUST wait for Main Orchestrator reconciliation** across tracks.
-  - **Mandatory Plan Red-Team Gate (`Size L/XL` at `/new` and every `W2 Plan Lock`):** Before presenting Plan v1 to the user, strip author rationales, run a read-only Blind Critic (`steelman-then-break`), resolve structural defects, and record `project lock-plan` (`plan_lock.json`).
+  - **Mandatory Plan Red-Team Gate (`V3..V4` or `R3` (incl. `Axis 4 == 2`) at `/new` and every `W2 Plan Lock`):** Before presenting Plan v1 to the user, strip author rationales, run a read-only Blind Critic (`steelman-then-break`), resolve structural defects, and record `project lock-plan` (`plan_lock.json`).
   - **`1-vs-2` Plan Wave Branching:** Clean user sign-off locks `plan_v1_sha256` (**Plan Wave 1**); any scope/rubric change or verified structural flaw triggers **Plan Wave 2** re-critique and re-lock before `W3`.
 - **`W3` Extraction & `Tier 1/2/3` Delegation (`Static Top -> Dynamic Bottom`):**
   - **`Tier 1` (`CRITICAL_CORE`, Main Orchestrator):** Authors `research/method.md`, adjudicates cross-source conflicts, and integrates `deliverables/research_brief.md` via `TaskStore.integrate()`.
@@ -78,6 +78,11 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
 - **Probe Discipline (`cli_registry` `role: "domain_utility"`):**
   - `sync-capabilities --dry-run --include-utilities` previews local tool availability read-only **without** writing `cli_registry.local.json` or `mcp_registry.local.json`.
   - Pass `--job <PARENT_JOB> --gate <GATE>` without `--dry-run` only when the parent JOB/gate grants writes to both `cli_registry.local.json` and `mcp_registry.local.json`.
+- **Bundled ArborGraft Analytical & Evidence Skills (`route` -> `load`):**
+  - Core research & synthesis set: `research-ops`, `research`, `deep-reader`, `critical-thinking`, `steelman-then-break`.
+  - Structured disconfirmation, sanity & dataset set: `analysis-of-competing-hypotheses` (Heuer fewest-inconsistency ranking + pivotal-evidence sensitivity via `scripts/ach.py`), `quantitative-sanity-check` (CAGR, unit-econ, `pp vs %`, base-rate PPV, Fermi via `scripts/sanity.py`), `cross-domain-analogy-finder` (`OFFENSE/DEFENSE` structural transfer & 4-way import gate), `data-cleaning` (stdlib dataset profiling & reconciliation via `profile_dataset.py`/`reconcile_dataset.py`), and `benchmark-optimization-loop` (bounded single-hypothesis ablation).
+- **Compact 6-Column Causal Ablation Matrix (for comparative/experimental `W1–W4` studies):**
+  - Track every variant comparison in 6 columns: `Hypothesis | Variant | Isolated Change | Metric & Hard Guard | Outcome | Next Decision` (change one variable per variant, never relax hard constraints to pass).
 - **Offline / Local Non-ADE Domain Tools (Default when cloud egress is declined):**
 
 | Category | Project-Optional Local Tools | Sample Smoke-Test Expectation |

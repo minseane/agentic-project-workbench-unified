@@ -103,14 +103,21 @@ def discover_repo_root(module_file):
         if _match_layout(cursor, strict_oss=True) is not None:
             return cursor
 
-    env_root = os.environ.get("WORKBENCH_ROOT")
+    env_var_name = None
+    env_root = None
+    for candidate_var in ("WORKBENCH_ROOT", "ARBORGRAFT_ROOT"):
+        val = os.environ.get(candidate_var)
+        if val:
+            env_var_name = candidate_var
+            env_root = val
+            break
     if env_root:
         candidate = Path(env_root)
         if not candidate.is_dir():
-            raise ValueError(f"invalid WORKBENCH_ROOT: {env_root!r}")
+            raise ValueError(f"invalid {env_var_name}: {env_root!r}")
         env_resolved = candidate.resolve()
         if _match_layout(env_resolved, strict_oss=False) is None:
-            raise ValueError(f"invalid WORKBENCH_ROOT layout: {env_root!r}")
+            raise ValueError(f"invalid {env_var_name} layout: {env_root!r}")
         return env_resolved
 
     cwd = Path.cwd().resolve()
@@ -119,5 +126,5 @@ def discover_repo_root(module_file):
             return cursor
 
     raise ValueError(
-        "unable to locate APWU repository root; run inside an APWU workspace or set WORKBENCH_ROOT"
+        "unable to locate ArborGraft/APWU repository root; run inside an ArborGraft workspace or set WORKBENCH_ROOT / ARBORGRAFT_ROOT"
     )

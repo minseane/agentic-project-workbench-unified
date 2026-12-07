@@ -1,6 +1,6 @@
-# Core Architecture Map
+# ArborGraft Core Architecture Map
 
-One-page guide to `agent-workbench` modules (`src/workbench_core/`), dependency flow, and safety invariants.
+One-page guide to `arborgraft` (formerly `APWU`) modules (`src/workbench_core/`), dependency flow, and safety invariants. See [Project Profile](project-profile.md) for the official architectural identity and `[SHIPPED]` capability contract.
 
 ## 1. Layered Module Map
 
@@ -13,7 +13,7 @@ cli.py / doctor.py  ->  evolution.py / workflow.py / orchestration.py / projects
 
 | Module | Responsibility |
 |---|---|
-| `layout.py` | Detects OSS (`config/`, `skills/`, `workspaces/`) vs Core directory layouts (`detect_layout`, `discover_repo_root`) |
+| `layout.py` | Detects OSS (`config/`, `skills/`, `workspaces/`) vs Core directory layouts (`detect_layout`, `discover_repo_root` with `WORKBENCH_ROOT` / `ARBORGRAFT_ROOT`) |
 | `paths.py` | Safe relative POSIX paths, cooperative local confinement (no symlinks/junctions/unrecognized hardlinks/non-regular files), SHA-256 `stable_read`, strict duplicate-key JSON rejection (`strict_json_loads`) |
 | `catalog.py` & `loader.py` | Reproducible `skills_index.json` validation (`build_oss`, `validate_oss`) with pinned `reference_hashes` for linked text docs, license guard, hash-checked reads |
 | `skills_sync.py` | Stdlib-only downloader staging curated GitHub archives into git-ignored `skills/local_catalog/` (`STAGED_ONLY_NOT_AUTO_ROUTED`) |

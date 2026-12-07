@@ -32,15 +32,63 @@ _GITHUB_REPO_URL_RE = re.compile(r"^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z
 _MAX_PYPROJECT_BYTES = 65536
 _MAX_RELEASE_JSON_BYTES = 65536
 _ALLOWED_GITHUB_API_HOSTS = frozenset({"api.github.com", "github.com"})
+_GITHUB_REPO_SEGMENT_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+_LEGACY_SAME_OWNER_SLUGS = {
+    "minseane/arborgraft": "minseane/agentic-project-workbench-unified",
+}
 
 
 class _SafeGitHubApiRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def __init__(self, expected_owner=None):
+        super().__init__()
+        self.expected_owner = expected_owner.casefold() if isinstance(expected_owner, str) and expected_owner else None
+        self.used_repo_id_redirect = False
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         target = urllib.parse.urljoin(req.full_url, newurl)
-        parsed = urllib.parse.urlparse(target)
-        host = (parsed.hostname or "").casefold()
-        if parsed.scheme != "https" or parsed.username or parsed.password or host not in _ALLOWED_GITHUB_API_HOSTS:
+        if "\\" in target or any(ord(ch) < 0x20 for ch in target):
+            raise ValueError("disallowed GitHub update redirect target: invalid characters")
+        parsed = urllib.parse.urlsplit(target)
+        host = parsed.netloc.casefold()
+        if (
+            parsed.scheme != "https"
+            or parsed.username
+            or parsed.password
+            or parsed.port is not None
+            or host not in _ALLOWED_GITHUB_API_HOSTS
+        ):
             raise ValueError(f"disallowed GitHub update redirect target: {parsed.scheme}://{host}")
+        if self.expected_owner is not None:
+            raw_segs = [s for s in parsed.path.split("/") if s]
+            decoded_segs = [urllib.parse.unquote(s) for s in raw_segs]
+            if (
+                host != "api.github.com"
+                or parsed.query
+                or parsed.fragment
+                or ";" in parsed.path
+                or any(seg in {".", ".."} or "/" in seg or "\\" in seg or ";" in seg for seg in decoded_segs)
+            ):
+                raise ValueError(f"disallowed GitHub update redirect target: {parsed.scheme}://{host}{parsed.path}")
+            same_owner_release = (
+                len(decoded_segs) == 5
+                and decoded_segs[0] == "repos"
+                and decoded_segs[1].casefold() == self.expected_owner
+                and bool(_GITHUB_REPO_SEGMENT_RE.fullmatch(decoded_segs[2]))
+                and decoded_segs[3] == "releases"
+                and decoded_segs[4] == "latest"
+            )
+            repo_id_release = (
+                len(decoded_segs) == 4
+                and decoded_segs[0] == "repositories"
+                and decoded_segs[1].isascii()
+                and decoded_segs[1].isdigit()
+                and decoded_segs[2] == "releases"
+                and decoded_segs[3] == "latest"
+            )
+            if repo_id_release:
+                self.used_repo_id_redirect = True
+            elif not same_owner_release:
+                raise ValueError(f"disallowed GitHub update redirect target: {parsed.scheme}://{host}{parsed.path}")
         return super().redirect_request(req, fp, code, msg, headers, target)
 
 
@@ -154,38 +202,58 @@ def check_upstream_update(root_path, *, fetch_fn=None, timeout=5):
             "safe_upgrade_steps": steps,
         }
 
-    api_url = f"https://api.github.com/repos/{repo_slug}/releases/latest"
-    try:
+    expected_owner = repo_slug.split("/")[0].casefold()
+    used_repo_id_redirect = False
+
+    def _fetch_latest_payload(target_slug):
+        nonlocal used_repo_id_redirect
+        target_api = f"https://api.github.com/repos/{target_slug}/releases/latest"
         if fetch_fn is not None:
-            payload_obj = fetch_fn(api_url, timeout=timeout)
+            payload_obj = fetch_fn(target_api, timeout=timeout)
             if isinstance(payload_obj, (bytes, bytearray)):
                 if len(payload_obj) > _MAX_RELEASE_JSON_BYTES:
                     raise ValueError("release metadata exceeds byte cap")
-                payload = strict_json_loads(bytes(payload_obj).decode("utf-8-sig"))
-            elif isinstance(payload_obj, str):
+                return strict_json_loads(bytes(payload_obj).decode("utf-8-sig"))
+            if isinstance(payload_obj, str):
                 if len(payload_obj.encode("utf-8")) > _MAX_RELEASE_JSON_BYTES:
                     raise ValueError("release metadata exceeds byte cap")
-                payload = strict_json_loads(payload_obj)
-            elif isinstance(payload_obj, dict):
-                payload = payload_obj
+                return strict_json_loads(payload_obj)
+            if isinstance(payload_obj, dict):
+                return payload_obj
+            raise ValueError("invalid fetch_fn response type")
+        req = urllib.request.Request(
+            target_api,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "arborgraft-doctor",
+            },
+        )
+        redirect_handler = _SafeGitHubApiRedirectHandler(expected_owner=expected_owner)
+        opener = urllib.request.build_opener(redirect_handler)
+        with opener.open(req, timeout=timeout) as resp:
+            raw_bytes = resp.read(_MAX_RELEASE_JSON_BYTES + 1)
+        if redirect_handler.used_repo_id_redirect:
+            used_repo_id_redirect = True
+        if len(raw_bytes) > _MAX_RELEASE_JSON_BYTES:
+            raise ValueError("release metadata exceeds byte cap")
+        return strict_json_loads(raw_bytes.decode("utf-8-sig"))
+
+    effective_slug = repo_slug
+    try:
+        try:
+            payload = _fetch_latest_payload(repo_slug)
+        except urllib.error.HTTPError as exc:
+            fallback_slug = _LEGACY_SAME_OWNER_SLUGS.get(repo_slug.casefold()) if exc.code == 404 else None
+            if fallback_slug:
+                exc.close()
+                payload = _fetch_latest_payload(fallback_slug)
+                effective_slug = fallback_slug
             else:
-                raise ValueError("invalid fetch_fn response type")
-        else:
-            req = urllib.request.Request(
-                api_url,
-                headers={
-                    "Accept": "application/vnd.github+json",
-                    "User-Agent": "apwu-doctor",
-                },
-            )
-            opener = urllib.request.build_opener(_SafeGitHubApiRedirectHandler)
-            with opener.open(req, timeout=timeout) as resp:
-                raw_bytes = resp.read(_MAX_RELEASE_JSON_BYTES + 1)
-            if len(raw_bytes) > _MAX_RELEASE_JSON_BYTES:
-                raise ValueError("release metadata exceeds byte cap")
-            payload = strict_json_loads(raw_bytes.decode("utf-8-sig"))
+                raise
     except urllib.error.HTTPError as exc:
-        status = "NO_RELEASE_PUBLISHED" if exc.code == 404 else "OFFLINE_OR_UNREACHABLE"
+        code = exc.code
+        exc.close()
+        status = "NO_RELEASE_PUBLISHED" if code == 404 else "OFFLINE_OR_UNREACHABLE"
         return {
             "status": status,
             "current_version": current_version,
@@ -193,7 +261,7 @@ def check_upstream_update(root_path, *, fetch_fn=None, timeout=5):
             "update_available": False,
             "auto_applied": False,
             "install_mode": install_mode,
-            "release_url": f"https://github.com/{repo_slug}/releases",
+            "release_url": f"https://github.com/{effective_slug}/releases",
             "detail": f"HTTP {exc.code}",
             "safe_upgrade_steps": steps,
         }
@@ -219,7 +287,7 @@ def check_upstream_update(root_path, *, fetch_fn=None, timeout=5):
             "update_available": False,
             "auto_applied": False,
             "install_mode": install_mode,
-            "release_url": f"https://github.com/{repo_slug}/releases",
+            "release_url": f"https://github.com/{effective_slug}/releases",
             "detail": detail,
             "safe_upgrade_steps": steps,
         }
@@ -229,31 +297,47 @@ def check_upstream_update(root_path, *, fetch_fn=None, timeout=5):
     current_parsed = _parse_semver(current_version)
     latest_clean = latest_parsed[4] if latest_parsed else None
     raw_html = payload.get("html_url") if isinstance(payload, dict) else None
-    safe_html = f"https://github.com/{repo_slug}/releases"
-    if isinstance(raw_html, str) and raw_html.strip():
+    safe_html = f"https://github.com/{effective_slug}/releases"
+    html_owner_verified = False
+    has_raw_html = isinstance(raw_html, str) and bool(raw_html.strip())
+    if has_raw_html:
         cand_url = raw_html.strip()
         try:
             parsed_u = urllib.parse.urlsplit(cand_url)
         except ValueError:
             parsed_u = None
-        if parsed_u is not None:
+        if parsed_u is not None and not any(ord(ch) < 0x20 for ch in cand_url):
             raw_segs = [s for s in parsed_u.path.split("/") if s]
             decoded_segs = [urllib.parse.unquote(s) for s in raw_segs]
-            expected_parts = [p.casefold() for p in repo_slug.split("/")]
             if (
                 parsed_u.scheme == "https"
                 and parsed_u.netloc.casefold() == "github.com"
+                and parsed_u.port is None
                 and not parsed_u.query
                 and not parsed_u.fragment
                 and "\\" not in cand_url
                 and not any(seg in {".", ".."} or "/" in seg or "\\" in seg for seg in decoded_segs)
                 and len(decoded_segs) >= 3
-                and [s.casefold() for s in decoded_segs[:2]] == expected_parts
+                and decoded_segs[0].casefold() == expected_owner
+                and bool(_GITHUB_REPO_SEGMENT_RE.fullmatch(decoded_segs[1]))
                 and decoded_segs[2].casefold() == "releases"
             ):
                 safe_html = cand_url
-            elif latest_parsed is not None and isinstance(tag_name, str) and tag_name.strip() and "/" not in tag_name and ".." not in tag_name:
-                safe_html = f"https://github.com/{repo_slug}/releases/tag/{urllib.parse.quote(tag_name.strip(), safe='')}"
+                html_owner_verified = True
+    if (has_raw_html and not html_owner_verified) or (used_repo_id_redirect and not html_owner_verified):
+        return {
+            "status": "UNVERIFIED_RELEASE_OWNER",
+            "current_version": current_version,
+            "latest_version": None,
+            "update_available": False,
+            "auto_applied": False,
+            "install_mode": install_mode,
+            "release_url": f"https://github.com/{effective_slug}/releases",
+            "detail": "release metadata owner could not be verified against configured repository owner",
+            "safe_upgrade_steps": steps,
+        }
+    if not has_raw_html and latest_parsed is not None and isinstance(tag_name, str) and tag_name.strip() and "/" not in tag_name and ".." not in tag_name:
+        safe_html = f"https://github.com/{effective_slug}/releases/tag/{urllib.parse.quote(tag_name.strip(), safe='')}"
     if latest_parsed is None or current_parsed is None:
         return {
             "status": "OFFLINE_OR_UNREACHABLE",
@@ -289,7 +373,7 @@ def _has_link_in_chain(base_dir, *parts):
     return False
 
 
-def _inspect_workspaces_hygiene(root_path, layout):
+def _inspect_workspaces_hygiene(root_path, layout, raw_root=None):
     """Read-only hygiene scan for dangling work/staging dirs, expired leases, worktrees, and cold cache."""
     now = time.time()
     dangling_staging = []
@@ -382,7 +466,7 @@ def _inspect_workspaces_hygiene(root_path, layout):
 
     if (root_path / ".git").exists():
         try:
-            git_exe = _resolve_external_executable("git", workspace=root_path, raw_workspace=root)
+            git_exe = _resolve_external_executable("git", workspace=root_path, raw_workspace=raw_root or root_path)
             proc = subprocess.run(
                 [str(git_exe), "worktree", "list", "--porcelain"],
                 cwd=root_path,
@@ -521,7 +605,7 @@ def run_doctor(
         "qa_fallback": qa_fallback,
     }
     if check_workspaces:
-        report["workspace_hygiene"] = _inspect_workspaces_hygiene(root_path, layout)
+        report["workspace_hygiene"] = _inspect_workspaces_hygiene(root_path, layout, raw_root=Path(root))
     if check_update:
         report["update_check"] = check_upstream_update(root_path, fetch_fn=update_fetch_fn)
     return report

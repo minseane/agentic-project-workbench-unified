@@ -1,13 +1,13 @@
-# PDP: `software-tool` (`v1.1.0`)
+# PDP: `software-tool` (`v1.2.0`)
 
-> **Reusable Process Definition Package (`PDP`)** for CLIs, developer libraries, and standalone engineering utilities under **Agentic Project Workbench Unified (`APWU`)**.
-> Pin this preset in `_project/pdp.json` (`pdp_id: "software-tool"`, `version: "1.1.0"`) and keep implementation, tests, and release artifacts isolated inside the branch.
+> **Reusable Process Definition Package (`PDP`)** for CLIs, developer libraries, and standalone engineering utilities under **ArborGraft** *(formerly `APWU`)*.
+> Pin this preset in `_project/pdp.json` (`pdp_id: "software-tool"`, `version: "1.2.0"`) and keep implementation, tests, and release artifacts isolated inside the branch.
 
 ---
 
 ## 1. Ownership & Boundaries (`3-Layer Separation`) + Layer-2 Artifact Contract
 - **Layer 1 — Structural Template (`software-tool`):** Owns branch directories, `PROJECT.json` (schema v1), `harness_surfaces.json` (`LOCKED` / `GOVERNANCE` / `MUTABLE` / `DATA`), `_project/state.md`, and `_project/registers/*.md`.
-- **Layer 2 — This `PDP`:** Owns the `PDL-5W` engineering lifecycle, `Tier 1/2/3` delegation, portability/fail-closed invariants, and release doc gates (`pdp_id: "software-tool"`, `version: "1.1.0"`).
+- **Layer 2 — This `PDP`:** Owns the `PDL-5W` engineering lifecycle, `Tier 1/2/3` delegation, portability/fail-closed invariants, and release doc gates (`pdp_id: "software-tool"`, `version: "1.2.0"`).
 - **Layer 3 — Project-Local Overlay:** Owns tool contracts, language runtime configs, test fixtures, and branch surface extensions (e.g., adding `docs/**`, `README.md`, `CHANGELOG.md` to `harness_surfaces.json`) without silent upstream overwrite.
 - **Fail-Closed & Portability Invariants:** Validate relative paths, reject symlinks/junctions inside workspaces, wrap Windows `.cmd` invocations via `cmd.exe /d /s /c` with `shell=False` and strict character checks, and sanitize subprocess environments (`NO_STUBS`, zero silent fallbacks).
 
@@ -32,8 +32,9 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
 | 4. **Blast Radius** | Reversible local helper | Checkpoint + regression tests | Security, file I/O, auth, or `LOCKED` surfaces |
 | 5. **Verification Cost** | Single `pytest`/unit run | Multi-OS / subprocess matrix | Multi-tier blind QA + external fixture suite |
 
-- **Typical Band — `S`/`M` (`1–5` pts, `Quick`/`Fast`):** Focused CLI utility or single-package library, `1–3` Waves, `1–2` main sessions, `0–1` parallel tracks.
-- **Typical Band — `L`/`XL` (`6–10` pts, `Full`):** Multi-command CLI/SDK, multi-OS packaging, native/container/3D fixtures, `4–10+` Waves, `1–3+` parallel tracks.
+- **Lane & Volume Mapping (Strict Alignment with Execution Rhythm: `V = A1 + A5`, `R = A2 + A3 + A4`, `R1 -> Quick`, `R2 -> Fast`, `R3` or `Axis 4 == 2 -> Full`; Legacy Total Score `S/M/L/XL` Reported Separately):**
+  - **Typical Focused / Medium Tool (`V1..V2 × R1..R2`, `Quick`/`Fast`):** Focused CLI utility or single-package library, `1–3` Waves, `1–2` main sessions, `0–1` parallel tracks (escalate to `Full` only if `R3` or `Axis 4 == 2`).
+  - **Typical Multi-Module / Safety-Critical Tool (`V3..V4` or `R3` / `Axis 4 == 2`, `Full` when `R3`):** Multi-command CLI/SDK, multi-OS packaging, security/I/O/confinement paths (`Axis 4 == 2` forces `R3` `Full`), native/container/3D fixtures, `4–10+` Waves, `1–3+` parallel tracks. Enable **Opt-In Milestone Tracking** (`_project/state.md`, 4 compact lines) only when `V3`/`V4` or a user deadline exists.
 - **Mandatory `[FACTUAL INTAKE]` (Explicitly EXEMPT from `[Recommended Default]`):** When any real-world fact below is missing, mark `OPEN`, state which step waits on the answer, and NEVER invent defaults:
   1. Target runtime/OS support matrix (`Windows` / `Linux` / `macOS`), language/distribution format (`uv`/`wheel`, `cargo`, `go`, `.NET`), and offline vs network constraints.
   2. Real input/output contracts, sensitive data/credential handling, and backward-compatibility guarantees for existing callers or config files.
@@ -50,7 +51,7 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
   - Pin `_project/pdp.json` and verify host/tools via `doctor` + `route` -> `load` (on `NO_MATCH`, translate intent to concise English keywords and query compact catalog IDs without weakening thresholds).
   - Build `tasks/WORK.json` DAG and tag `Compact Project Map` (`[EXISTING]` / `[PLANNED_TO_CREATE]` / `[NEEDS_VERIFY]` / `[OUT_OF_SCOPE]`).
   - **Semantic Dependency Barrier:** Parallel `W1`/`W2` spikes on disjoint paths are allowed, but **shared contract/schema lock MUST wait for Main Orchestrator reconciliation**.
-  - **Mandatory Plan Red-Team Gate (`Size L/XL` at `/new` and every `W2 Plan Lock`):** Before presenting Plan v1, strip author rationales, run a read-only Blind Critic (`steelman-then-break`), fix structural flaws, and record `project lock-plan` (`plan_lock.json`).
+  - **Mandatory Plan Red-Team Gate (`V3..V4` or `R3` (incl. `Axis 4 == 2`) at `/new` and every `W2 Plan Lock`):** Before presenting Plan v1, strip author rationales, run a read-only Blind Critic (`steelman-then-break`), fix structural flaws, and record `project lock-plan` (`plan_lock.json`).
   - **`1-vs-2` Plan Wave Branching:** Clean approval locks `plan_v1_sha256` (**Plan Wave 1**); any user scope/architecture change or critical flaw triggers **Plan Wave 2** re-critique and re-lock before `W3`.
 - **`W3` Implementation, `Tier 1/2/3` Delegation & `TaskStore.integrate()` (`Static Top -> Dynamic Bottom`):**
   - **`Tier 1` (`CRITICAL_CORE`, Main Orchestrator):** Auth, path confinement, IPC/security gates, shared schemas, and final promotion via `TaskStore.integrate()`.
@@ -78,8 +79,9 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
 - **Probe Discipline (`sync-capabilities`):**
   - `sync-capabilities --dry-run --include-utilities` previews local CLIs read-only **without** writing `cli_registry.local.json` or `mcp_registry.local.json`.
   - Pass `--job <PARENT_JOB> --gate <GATE>` without `--dry-run` only when the parent JOB/gate grants writes to both `cli_registry.local.json` and `mcp_registry.local.json`.
-- **Bundled APWU Skills (`route` -> `load`):**
+- **Bundled ArborGraft Skills (`route` -> `load`):**
   - Core engineering set: `test-driven-development`, `codebase-design`, `cli-creator`, `poka-yoke`, `security-review`.
+  - Deep verification, optimization & `Leaf & Tree` closure set: `proptest-praxis` (executable state-machine refinement & bounded exhaustion), `mutation-challenger` (active self-falsification of all-green suites), `root-and-branch` (upslope dataflow & universal sibling closure), and `benchmark-optimization-loop` (bounded single-hypothesis variant optimization).
 - **Non-ADE Build, Runtime & Fixture Stack (Project-Optional):**
 
 | Category | Project-Optional Domain Tools | Sample Smoke-Test Expectation |

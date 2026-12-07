@@ -1,14 +1,14 @@
 # Upgrade & Two-Way Sync Guide (`main -> Users`)
 
-APWU has no hidden background auto-updater and makes **zero silent network calls**. When you want to check for a newer release or upgrade cleanly without losing projects or local settings, use either path below (see also [GitHub Playbook](docs/publishing/github-publishing-and-community.md) · [Tiếng Việt](docs/publishing/two-way-exchange-guide.vi.md)).
+**ArborGraft** *(formerly `APWU`)* has no hidden background auto-updater and makes **zero silent network calls**. When you want to check for a newer release or upgrade cleanly (including from `APWU v1.4.x` to `ArborGraft v1.5.0`) without losing projects or local settings, use either path below (see also [GitHub Playbook](docs/publishing/github-publishing-and-community.md) · [Tiếng Việt](docs/publishing/two-way-exchange-guide.vi.md)).
 
 ## 1. Check for a New Version (Terminal or AI Chat)
 
-Run read-only update detection (or ask your AI assistant *"Check for APWU updates"*):
+Run read-only update detection (or ask your AI assistant *"Check for ArborGraft updates"*):
 ```bash
 python -B wb.py --json doctor --check-update
 ```
-- Reads local version + upstream repo from `pyproject.toml` and checks GitHub's latest release API read-only (`0` local edits, `"auto_applied": false`).
+- Reads local version + upstream repo from `pyproject.toml` and checks GitHub's latest release API read-only (`0` local edits, `"auto_applied": false`), seamlessly handling same-owner GitHub repository renames (`minseane/agentic-project-workbench-unified` <-> `minseane/arborgraft`).
 - Automatically detects whether your folder is a **`git_clone`** or a **`zip_extract`** and outputs exact safe upgrade steps (`UPDATE_AVAILABLE`, `UP_TO_DATE`, `OFFLINE_OR_UNREACHABLE`, `NOT_CONFIGURED` if local `pyproject.toml` lacks valid version/GitHub repo metadata, or `NO_RELEASE_PUBLISHED` if GitHub returns HTTP 404).
 
 ## 2. What Stays Safe During Upgrades
@@ -32,8 +32,8 @@ python -B wb.py --json verify-core --portable
 
 Never extract a new release ZIP directly over your active working directory:
 1. Download the new release `.zip` and verify its `.sha256` checksum.
-2. Extract it into a **new sibling directory** (e.g., `agentic-project-workbench-unified-v1.4.2/` alongside `agentic-project-workbench-unified-v1.4.1/`).
-3. Copy **only** these user-owned folders/files from your old directory into the new one (verify hashes/counts before archiving the old folder):
+2. Extract it into a **new sibling directory** (e.g., `arborgraft-v1.5.0/` alongside `agentic-project-workbench-unified-v1.4.2/`).
+3. Copy **only** these user-owned folders/files from your old directory into the new one (verify hashes/counts before archiving the old folder — all `v1.4.x` `workspaces/`, `PROJECT.json`, `_project/pdp.json`, `JOB*.json`, and `*.local.json` files stay 100% compatible in `v1.5.0`):
    - `workspaces/` (if present)
    - `config/*.local.json` and optional `config/private_leak_rules.json` (if present; merge `config/project_registry.json` entries only if you used `--track-registry`)
    - `skills/local_catalog/` (if you synced extra external skills)

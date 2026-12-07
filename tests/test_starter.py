@@ -45,8 +45,8 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
     def test_oss_skill_catalog_counts_and_permissive_licenses(self):
         counts = catalog.validate_oss(ROOT)
         self.assertEqual(counts["core"], 3)
-        self.assertEqual(counts["third_party"], 83)
-        self.assertEqual(counts["canonical"], 86)
+        self.assertEqual(counts["third_party"], 86)
+        self.assertEqual(counts["canonical"], 89)
         self.assertEqual(counts["active"], counts["canonical"])
 
         root_lic = (ROOT / "LICENSE").read_text(encoding="utf-8-sig")
@@ -62,12 +62,16 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
             "mattpocock-skills": ("MIT", 15),
             "everything-claude-code": ("MIT", 20),
             "context-engineering-skills": ("MIT", 11),
-            "gstack": ("MIT", 5),
+            "gstack": ("MIT", 2),
             "tronghieu-agent-skills": ("MIT", 4),
             "addyosmani-agent-skills": ("MIT", 4),
-            "awesome-copilot": ("MIT", 2),
+            "awesome-copilot": ("MIT", 1),
             "osipchuk-agent-skills": ("MIT", 2),
             "poka-yoke": ("MIT", 1),
+            "inanna-malick-agent-skills": ("MIT", 3),
+            "jurgendn-agent-skills": ("MIT", 1),
+            "magnus919-agent-skills": ("MIT", 1),
+            "radarist-analytic-skills": ("MIT", 2),
             "anthropic-skills": ("Apache-2.0", 3),
             "openai-skills": ("Apache-2.0", 1),
         }
@@ -152,7 +156,7 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
         vendored_ids = {row["id"] for row in curated["sources"] if row["vendored"]}
         optin_ids = {row["id"] for row in curated["sources"] if not row["vendored"]}
         self.assertEqual(vendored_ids, set(expected_packs))
-        self.assertEqual(optin_ids, {"anthropic-knowledge-work-plugins", "anthropic-claude-plugins"})
+        self.assertEqual(optin_ids, {"anthropic-knowledge-work-plugins", "anthropic-claude-plugins", "k-dense-scientific-skills"})
 
     def test_route_and_hash_checked_load_core_and_third_party(self):
         index = json.loads((ROOT / catalog.OSS_REGISTRY).read_text(encoding="utf-8"))

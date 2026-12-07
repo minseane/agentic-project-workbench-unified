@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 368" width="1080" height="368" role="img" aria-labelledby="title">
-  <title id="title">APWU Quy Trình 5 Chặng Kỷ Luật (PDL-5W)</title>
+  <title id="title">ArborGraft Quy Trình 5 Chặng Kỷ Luật (PDL-5W)</title>
   <defs>
     <pattern id="bg-dots" x="0" y="0" width="20" height="20" patternUnits="userSpaceOnUse">
       <circle cx="2" cy="2" r="1" fill="var(--dot-color)" opacity="0.65"/>
@@ -126,7 +126,7 @@
 
   <!-- Header Bar & Semantic Legend -->
   <g>
-    <text x="24" y="30" class="header">APWU · QUY TRÌNH 5 CHẶNG KỶ LUẬT (PDL-5W)</text>
+    <text x="24" y="30" class="header">ArborGraft · QUY TRÌNH 5 CHẶNG KỶ LUẬT (PDL-5W)</text>
     <circle cx="576" cy="26" r="4.5" fill="var(--slate-accent)"/>
     <text x="586" y="30" class="legend">Tiếp nhận</text>
     <circle cx="666" cy="26" r="4.5" fill="var(--amber-accent)"/>
@@ -169,7 +169,7 @@
         <path d="M5 6.5h10a1.5 1.5 0 0 1 1.5 1.5v5.5A1.5 1.5 0 0 1 15 15h-4.5L7.5 17.5V15H5a1.5 1.5 0 0 1-1.5-1.5V8A1.5 1.5 0 0 1 5 6.5z"/>
       </g>
     </g>
-    <text x="40" y="111" class="card-title">1. Chat /apwu-new</text>
+    <text x="40" y="111" class="card-title">1. Chat /arborgraft-new</text>
     <text x="40" y="131" class="card-sub">Nêu mục tiêu &amp; phân loại yêu cầu</text>
     <rect x="40" y="141" width="280" height="21" rx="6" fill="var(--slate-chip-bg)" stroke="var(--slate-chip-border)" stroke-width="1"/>
     <text x="49" y="155" class="chip" fill="var(--slate-chip-text)">MỚI · CÓ SẴN · AUDIT · DỪNG</text>

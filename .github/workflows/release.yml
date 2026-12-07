@@ -41,10 +41,12 @@ jobs:
         shell: bash
         env:
           TAG_NAME: ${{ github.ref_name }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
-          ZIP_NAME="agentic-project-workbench-unified-${TAG_NAME}.zip"
-          git archive --format=zip --prefix="agentic-project-workbench-unified-${TAG_NAME}/" -o "${ZIP_NAME}" "${TAG_NAME}"
+          ZIP_NAME="arborgraft-${TAG_NAME}.zip"
+          git archive --format=zip --prefix="arborgraft-${TAG_NAME}/" -o "${ZIP_NAME}" "${TAG_NAME}"
           sha256sum "${ZIP_NAME}" > "${ZIP_NAME}.sha256"
           SHA_VAL="$(awk '{print $1}' "${ZIP_NAME}.sha256")"
           echo "ZIP_NAME=${ZIP_NAME}" >> "$GITHUB_ENV"
@@ -53,16 +55,25 @@ jobs:
           import os, pathlib, re
           tag = os.environ["TAG_NAME"]
           ver = tag.lstrip("v")
-          zip_name = f"agentic-project-workbench-unified-{tag}.zip"
+          server_url = os.environ["GITHUB_SERVER_URL"].rstrip("/")
+          repo = os.environ["GITHUB_REPOSITORY"].strip("/")
+          blob_base = f"{server_url}/{repo}/blob/{tag}"
+          zip_name = f"arborgraft-{tag}.zip"
           sha_val = pathlib.Path(f"{zip_name}.sha256").read_text(encoding="utf-8").split()[0]
           changelog = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8-sig")
           pat = re.compile(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", re.MULTILINE | re.DOTALL)
           m = pat.search(changelog)
           if not m or not m.group(1).strip():
               raise SystemExit(f"Missing CHANGELOG.md section for [{ver}]")
-          body = m.group(1).strip()
+          def _rewrite_rel_link(match):
+              label, target = match.group(1), match.group(2).strip()
+              if target.startswith(("http://", "https://", "mailto:", "#")):
+                  return match.group(0)
+              clean = target.lstrip("./")
+              return f"[{label}]({blob_base}/{clean})"
+          body = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", _rewrite_rel_link, m.group(1).strip())
           notes = (
-              f"## What's New in APWU `{tag}`\n\n"
+              f"## What's New in ArborGraft `{tag}`\n\n"
               f"{body}\n\n"
               f"### Checksums & Quick Verification\n"
               f"- **Archive:** `{zip_name}`\n"
@@ -71,7 +82,7 @@ jobs:
               f"python -B wb.py --json doctor\n"
               f"python -B wb.py --json verify-core --portable\n"
               f"```\n\n"
-              f"See [UPGRADE.md](UPGRADE.md) and [CHANGELOG.md](CHANGELOG.md) for safe upgrade instructions.\n"
+              f"See [UPGRADE.md]({blob_base}/UPGRADE.md) and [CHANGELOG.md]({blob_base}/CHANGELOG.md) for safe upgrade instructions.\n"
           )
           pathlib.Path("release_notes.md").write_text(notes, encoding="utf-8")
           PY
@@ -86,6 +97,6 @@ jobs:
           gh release create "${TAG_NAME}" \
             "${ZIP_NAME}" \
             "${ZIP_NAME}.sha256" \
-            --title "${TAG_NAME} — Agentic Project Workbench Unified (APWU)" \
+            --title "${TAG_NAME} — ArborGraft" \
             --notes-file release_notes.md \
             --latest

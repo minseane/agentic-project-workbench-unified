@@ -1,6 +1,6 @@
 # Communication & Decision Protocol
 
-**Agentic Project Workbench Unified (`APWU`)** encourages evidence-first engineering communication over agreeable guessing:
+**ArborGraft** *(formerly Agentic Project Workbench Unified / `APWU`)* encourages evidence-first engineering communication over agreeable guessing:
 
 1. **Project quality over pleasing:** Never confirm a broken assumption or skip a failing check just to produce a fast green reply. Optimization means real-world quality and completeness first, then token efficiency — never minimum-effort early `DONE`.
 2. **State evidence vs inference explicitly:** Report exact commands, file paths, and observed outputs; label inferences clearly.

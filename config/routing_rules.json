@@ -1,27 +1,7 @@
 {
-  "autoplan": {
-    "conflicts_with": [
-      "plan-canvas",
-      "plan-ceo-review",
-      "plan-eng-review",
-      "planning-and-task-breakdown",
-      "to-spec",
-      "writing-plans"
-    ]
-  },
   "code-review": {
     "conflicts_with": [
       "requesting-code-review"
-    ]
-  },
-  "diataxis-writer": {
-    "conflicts_with": [
-      "documentation-writer"
-    ]
-  },
-  "documentation-writer": {
-    "conflicts_with": [
-      "diataxis-writer"
     ]
   },
   "executing-plans": {
@@ -40,29 +20,6 @@
   },
   "plan-canvas": {
     "conflicts_with": [
-      "autoplan",
-      "plan-ceo-review",
-      "plan-eng-review",
-      "planning-and-task-breakdown",
-      "to-spec",
-      "writing-plans"
-    ]
-  },
-  "plan-ceo-review": {
-    "conflicts_with": [
-      "autoplan",
-      "plan-canvas",
-      "plan-eng-review",
-      "planning-and-task-breakdown",
-      "to-spec",
-      "writing-plans"
-    ]
-  },
-  "plan-eng-review": {
-    "conflicts_with": [
-      "autoplan",
-      "plan-canvas",
-      "plan-ceo-review",
       "planning-and-task-breakdown",
       "to-spec",
       "writing-plans"
@@ -77,10 +34,7 @@
   },
   "planning-and-task-breakdown": {
     "conflicts_with": [
-      "autoplan",
       "plan-canvas",
-      "plan-ceo-review",
-      "plan-eng-review",
       "to-spec",
       "writing-plans"
     ]
@@ -109,10 +63,7 @@
   },
   "to-spec": {
     "conflicts_with": [
-      "autoplan",
       "plan-canvas",
-      "plan-ceo-review",
-      "plan-eng-review",
       "planning-and-task-breakdown",
       "writing-plans"
     ]
@@ -123,6 +74,7 @@
     ],
     "negative_triggers": [
       "apwu-new",
+      "arborgraft-new",
       "bare /new",
       "step 0 triage",
       "ambiguous stop",
@@ -145,10 +97,7 @@
   },
   "writing-plans": {
     "conflicts_with": [
-      "autoplan",
       "plan-canvas",
-      "plan-ceo-review",
-      "plan-eng-review",
       "planning-and-task-breakdown",
       "to-spec"
     ]

@@ -1,6 +1,6 @@
-# APWU Process Definition Packages (`PDP` Presets Index)
+# ArborGraft Process Definition Packages (`PDP` Presets Index)
 
-> Lean `3-Layer` preset index for **Agentic Project Workbench Unified (`APWU`)**.
+> Lean `3-Layer` preset index for **ArborGraft** *(formerly Agentic Project Workbench Unified / `APWU`)*.
 > All **5 primary project families** (`domain-workflow`, `research`, `software-tool`, `desktop-web-app`, `automation`) ship as **deep SHA-256 verified PDPs** (`~110–160` lines each), while `build-project` remains a `THIN_INDEX` routing alias on top of the 5 structural templates.
 
 ---
@@ -55,9 +55,9 @@ Before updating a branch to a newer upstream PDP version:
 
 ## 4. Preset Tooling Ecosystem Matrix (ADE + Non-ADE Domain Tools + Optional Bridges)
 
-Probe local CLIs read-only with `--include-utilities` (`sync-capabilities --dry-run --include-utilities`). Verify every Non-ADE tool across `DOCUMENTED_FIT -> INSTALLED_LOCALLY -> SMOKE_TESTED_ON_SAMPLE`. Keep cloud tools (`nlm`, Web-AI `pack-context`, Workspace MCPs) strictly **Opt-In** behind **Dual Group `D` Data-Egress Lock**. **Zero-Orphan MCP-Skill Rule (Public Starter):** optional MCP servers listed below are **not** pre-installed, and the `86` bundled Public skills carry `0` mandatory `mcp:*` dependencies — install/enable an MCP and its companion skills only when the user explicitly opts in during Stage 1 Tool Discovery.
+Probe local CLIs read-only with `--include-utilities` (`sync-capabilities --dry-run --include-utilities`). Verify every Non-ADE tool across `DOCUMENTED_FIT -> INSTALLED_LOCALLY -> SMOKE_TESTED_ON_SAMPLE`. Keep cloud tools (`nlm`, Web-AI `pack-context`, Workspace MCPs) strictly **Opt-In** behind **Dual Group `D` Data-Egress Lock**. **Zero-Orphan MCP-Skill Rule (Public Starter):** optional MCP servers listed below are **not** pre-installed, and the `89` bundled Public skills (`3` core + `86` third-party across `16` permissive packs) carry `0` mandatory `mcp:*` dependencies — install/enable an MCP and its companion skills only when the user explicitly opts in during Stage 1 Tool Discovery.
 
-| Preset Family | Recommended Local / Non-ADE / Opt-In CLIs | Bundled APWU Skills (`route` -> `load`) | Optional MCP / Bridges |
+| Preset Family | Recommended Local / Non-ADE / Opt-In CLIs | Bundled ArborGraft Skills (`route` -> `load`) | Optional MCP / Bridges |
 |---|---|---|---|
 | `research` | `Zotero`, `Jupyter`/`Quarto`, `NumPy`/`SciPy`, `ASE`/`RDKit`/`Pymatgen`, `pdfplumber`/OCR, `pandoc`, `rg`, `yt-dlp`, `ffmpeg`, Opt-in `nlm` | `deep-reader`, `research-ops`, `critical-thinking`, `anthropic-pdf`, `docs-sync-audit` | `markitdown`, `context7`, `basic-memory`, Web-AI `pack-context`/`ingest-return` |
 | `software-tool` | `uv`/`build`, `pytest`, `Cargo`/`Go`/`.NET`, `sqlite3`, `docker`, `Blender`/`FreeCAD` CLI, `git`, `gh`, `rg`, optional `graphify` (`GRAPHIFY_BACKEND=none --code-only`, `GRAPHIFY_QUERY_LOG_DISABLE=1`, `<branch>/work/graphify-out/`, no `graphify install`) | `test-driven-development`, `codebase-design`, `cli-creator`, `poka-yoke`, `security-review`, `docs-sync-audit` | `github`, `context7`, `serena`, Web-AI `W4` blind audit pack |
@@ -81,5 +81,5 @@ Real-world projects are often hybrid across waves (e.g., a `software-tool` readi
 | `automation` | `automation:dry_run_idempotency` | Enforcing `--dry-run` default, idempotent re-runs, and atomic swap/rollback on batch scripts |
 | `domain-workflow` | `domain-workflow:posted_lineage_lock` | Freezing published byte-SHAs (`POSTED`/`LOCKED`) and blocking blind `Replace All` |
 
-- **Non-Exclusive Skill Routing:** The *Bundled APWU Skills* column in §4 is only a starting suggestion — `route "<need>"` keeps all bundled skills open to any project per task and releases them once the task finishes (`0` carry-over token bloat).
+- **Non-Exclusive Skill Routing:** The *Bundled ArborGraft Skills* column in §4 is only a starting suggestion — `route "<need>"` keeps all bundled skills open to any project per task and releases them once the task finishes (`0` carry-over token bloat).
 - **Anti-Frankenstein Guard (3 Rules):** (1) **1 Primary + <= 2 Mixins** (`_project/pdp.json#borrowed_mixins`, enforced by `project create --mixin` and `check_pdp`; never borrow from your own primary preset type); (2) **Task-Scoped Release** (attach only to the hybrid wave/task, never burden unrelated waves); (3) **Never Weaken Primary Gates** (mixins add safety to intersecting tasks and never bypass primary preset invariants).

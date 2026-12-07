@@ -1,9 +1,9 @@
-# Hướng Dẫn Sử Dụng APWU (Tiếng Việt)
+# Hướng Dẫn Sử Dụng ArborGraft (Tiếng Việt)
 
-Chào mừng bạn đến với **Agentic Project Workbench Unified (`APWU`)** (`wb.py` / `workbench_core`). Tài liệu này hướng dẫn từ lúc clone repo mới, khởi tạo dự án qua `/new` (`/apwu-new`), dùng bộ preset `PDP` 3 lớp đến vận hành hằng ngày cho cả người mới lẫn lập trình viên có kinh nghiệm.
+Chào mừng bạn đến với **ArborGraft** — *The Governed Self-Evolving Universal Agentic Project Workbench* *(tiền thân là `APWU`; `wb.py` / `workbench_core`)*. Tài liệu này hướng dẫn từ lúc clone repo mới, khởi tạo dự án qua `/arborgraft-new` (hỗ trợ alias `/apwu-new`), dùng bộ preset `PDP` 3 lớp đến vận hành hằng ngày cho cả người mới lẫn lập trình viên có kinh nghiệm. Xem thêm [Hồ Sơ Dự Án](project-profile.md).
 
 ### 3 Phần Cần Biết Trước Khi Bắt Đầu
-- **APWU Core:** Nền móng dùng chung đã kiểm chứng (`src/`, `skills/`, `presets/`, `templates/`).
+- **ArborGraft Core:** Nền móng dùng chung đã kiểm chứng (`src/`, `skills/`, `presets/`, `templates/`).
 - **Nhánh dự án (`workspaces/<id>/`):** Công trường riêng lưu mục tiêu, quyết định, sổ tay bài học và tệp ghim `_project/pdp.json` (nếu dùng).
 - **Thành phẩm cuối cùng (`Output Ownership`):** Ứng dụng, tool, báo cáo nghiên cứu hay pipeline bạn xuất xưởng trong `deliverables/` thuộc `100%` quyền sở hữu của bạn (giấy phép MIT, tự do đóng mã nguồn & thương mại hóa, hoàn toàn độc lập không cần Core khi chạy).
 - **Không cần nhớ cú pháp `JOB` JSON:** Bạn cứ nói bằng ngôn ngữ tự nhiên; agent sẽ tự dựng và kiểm hợp đồng `JOB` sau Gate 1.
@@ -15,34 +15,34 @@ Chào mừng bạn đến với **Agentic Project Workbench Unified (`APWU`)** (
 Yêu cầu duy nhất: **Python 3.11–3.15** (`0` thư viện ngoài cho phần lõi).
 
 ```bash
-git clone https://github.com/minseane/agentic-project-workbench-unified.git
-cd agentic-project-workbench-unified
+git clone https://github.com/minseane/arborgraft.git
+cd arborgraft
 python -B wb.py --json doctor
 python -B wb.py --json verify-core --portable
 ```
 
 - `doctor` kiểm tra Python, cảnh báo đường dẫn dài trên Windows, tự nhận diện ADE hiện tại (`detected_host` / `detected_host_source`), lint, trạng thái chu kỳ Evolution Radar (`evolution_radar`) và chuỗi QA dự phòng mà không tốn token LLM. Truyền `--check-update` (`python -B wb.py --json doctor --check-update`) để kiểm tra chỉ-đọc bản phát hành mới (`0` gọi mạng ngầm; xem [UPGRADE.md](../UPGRADE.md)), hoặc `--check-workspaces` để soi thư mục `work/staging/` dở dang, `FileLease` hết hạn và git worktree phụ.
-- `verify-core --portable` chạy trọn cổng `lint (L01–L08) -> validate (86 skills, 0 phụ thuộc MCP bắt buộc) -> doctor -> unittest`.
+- `verify-core --portable` chạy trọn cổng `lint (L01–L08) -> validate (89 skills, 0 phụ thuộc MCP bắt buộc) -> doctor -> unittest`.
 - Tùy chọn: chạy `python -B wb.py --json sync-capabilities --dry-run --include-utilities` để xem trước ADE CLI và các Utility CLI phi-AI (`nlm`, `pandoc`, `rg`) đang có trên máy.
 
 ---
 
-## 2. Bắt Đầu Dự Án Với `/new` (`/apwu-new`)
+## 2. Bắt Đầu Dự Án Với `/arborgraft-new` (Hỗ Trợ Alias `/apwu-new`)
 
 Kích hoạt onboarding theo cú pháp chuẩn của ADE bạn đang dùng (đặc tả đầy đủ ở [docs/new-onboarding.md](new-onboarding.md)):
 
 | Host ADE / CLI | Lệnh kích hoạt Onboarding |
 |---|---|
-| **Antigravity IDE / OpenCode / Claude Code** | `/apwu-new` (hoặc chat tự nhiên) |
-| **Codex CLI** | `$apwu-new` (vì `/` dành cho lệnh built-in CLI) hoặc chat tự nhiên |
-| **Cursor** | `@apwu-new` / `@docs/new-onboarding.md` (hoặc `/apwu-new` nếu cấu hình) hoặc chat tự nhiên |
-| **Phổ quát (mọi ADE)** | Chat tự nhiên (*"Đọc `AGENTS.md` và `docs/new-onboarding.md`, bắt đầu APWU onboarding"*) |
+| **Antigravity IDE / OpenCode / Claude Code** | `/arborgraft-new` (alias `/apwu-new` hoặc chat tự nhiên) |
+| **Codex CLI** | `$arborgraft-new` (vì `/` dành cho lệnh built-in CLI; alias `$apwu-new` hoặc chat tự nhiên) |
+| **Cursor** | `@arborgraft-new` / `@docs/new-onboarding.md` (alias `@apwu-new` hoặc chat tự nhiên) |
+| **Phổ quát (mọi ADE)** | Chat tự nhiên (*"Đọc `AGENTS.md` và `docs/new-onboarding.md`, bắt đầu ArborGraft onboarding"*) |
 
 ### 2 Ví Dụ Nhanh (Copy Dùng Ngay)
 - **Bắt đầu từ ý tưởng thô:**
-  > `/apwu-new` Tôi muốn làm tool nhỏ chạy offline trên Windows để sắp xếp hóa đơn PDF. Ưu tiên gọn nhẹ, dễ dùng và bảo mật dữ liệu.
+  > `/arborgraft-new` Tôi muốn làm tool nhỏ chạy offline trên Windows để sắp xếp hóa đơn PDF. Ưu tiên gọn nhẹ, dễ dùng và bảo mật dữ liệu.
 - **Tiếp quản repo + bản kế hoạch sẵn có:**
-  > `/apwu-new` Tiếp quản repo ở `<path>` kèm bản kế hoạch tại `docs/plan.md`. Chạy trên Windows, giữ dữ liệu riêng tư, tiết kiệm quota và QA kỹ trước khi build.
+  > `/arborgraft-new` Tiếp quản repo ở `<path>` kèm bản kế hoạch tại `docs/plan.md`. Chạy trên Windows, giữ dữ liệu riêng tư, tiết kiệm quota và QA kỹ trước khi build.
 
 ### Vì sao quy trình dừng 2 lần (Gate 1 & Gate 2)?
 Onboarding **không** nhảy vào code sản phẩm ngay trong cùng lượt chat mà tách rạch ròi 3 chặng:
@@ -75,7 +75,7 @@ Onboarding **không** nhảy vào code sản phẩm ngay trong cùng lượt cha
 Xem chỉ mục tại [presets/INDEX.md](../presets/INDEX.md) để nắm vòng đời `PDL-5W` và **Bảng Hệ Sinh Thái Công Cụ 5 Nhóm Preset** (`CLI` / `Skill sẵn có` / `MCP & Plugin tùy chọn` cho `research`, `software-tool`, `desktop-web-app`, `automation`, `domain-workflow`):
 - **Đủ 5 PDP sâu tích hợp sẵn:** `domain-workflow`, `research`, `software-tool`, `desktop-web-app`, và `automation` (cùng bí danh mỏng `build-project`).
 - **Ghim phiên bản PDP ở `_project/pdp.json`:** Giữ nguyên `PROJECT.json` schema v1, lưu `pdp_id`, `pdp_version`, `pdp_sha256` và `local_overlay_paths` trong `workspaces/<id>/_project/pdp.json`. Khi nâng cấp PDP, luôn đối chiếu diff với `presets/presets_manifest.json` trước để không ghi đè phần tùy chỉnh cục bộ.
-- **Quy tắc `Zero-Orphan MCP-Skill` & MCP tùy chọn:** Bản Public Starter **không** cài sẵn MCP server nào nên toàn bộ `86` skill đóng gói sẵn có `0` phụ thuộc `mcp:*` bắt buộc. Các MCP tùy chọn (`basic-memory`, `context7`, `serena`, `playwright`, `chrome-devtools`, `markitdown`, `github`, `firecrawl`, Google Workspace) chỉ được đề xuất ở Stage 1 Tool Discovery (`presets/INDEX.md`) và cài cùng skill khi bạn chủ động đồng ý.
+- **Quy tắc `Zero-Orphan MCP-Skill` & MCP tùy chọn:** Bản Public Starter **không** cài sẵn MCP server nào nên toàn bộ `89` skill đóng gói sẵn (`3` core + `86` bên thứ ba trên `16` kho permissive) có `0` phụ thuộc `mcp:*` bắt buộc. Các MCP tùy chọn (`basic-memory`, `context7`, `serena`, `playwright`, `chrome-devtools`, `markitdown`, `github`, `firecrawl`, Google Workspace) chỉ được đề xuất ở Stage 1 Tool Discovery (`presets/INDEX.md`) và cài cùng skill khi bạn chủ động đồng ý.
 - **Utility CLI phi-AI (`domain_utility`), `Tool Discovery` & `nlm` Opt-in:** Các công cụ như **`NotebookLM CLI` (`nlm`)**, `pandoc`, `rg` luôn là tùy chọn theo từng dự án (`sync-capabilities --dry-run --include-utilities`). Khi được duyệt **Cloud `Data-Egress Gate` tại Gate 1** và đăng nhập `nlm login`, các lệnh `nlm` đã kiểm chứng gồm `nlm notebook create`, `nlm source add <id> --file <path> --wait`, `nlm source list`, `nlm notebook query`, `nlm cross query`, `nlm research start`, `nlm report create`, `nlm mindmap create`, và `nlm data-table create`.
 - **Cầu nối Web-AI tùy chọn (`pack-context` & `ingest-return`):** Khi cần tổng hợp hoặc QA dài trên trình duyệt (`chatgpt_web`, `claude_web`, `gemini_web`), dùng `python -B wb.py --json pack-context --project my-app --job <JOB> --track qa-r1 --brief <MD> --file <TRICH_DOAN> --provider chatgpt_web` (khóa kép Group `D`: phải bỏ `external_data_egress` khỏi `forbidden_side_effects` VÀ duyệt `approval_gates.data_egress == "APPROVED"`), và cách ly kết quả trả về dưới nhãn `UNTRUSTED_EXTERNAL_RETURN` qua `python -B wb.py --json ingest-return --project my-app --job <JOB> --track qa-r1 --file <RETURN.zip_or_md> --gate <GATE>`.
 - **Cấu hình runtime trung tính theo máy:** Bản Public Starter đặt `config/runtime_profiles.json` hoàn toàn trung tính (`forbidden_opaque_aliases: []`, `model_effort_caps: {}`) và cho phép mức `xhigh` khi CLI hỗ trợ. Người vận hành có thể thêm luật riêng vào `config/runtime_profiles.local.json` (git-ignore).
@@ -99,5 +99,5 @@ Xem chỉ mục tại [presets/INDEX.md](../presets/INDEX.md) để nắm vòng 
 
 ## 6. Đã Ship & Kiểm Chứng vs Dự Kiến
 
-- **Đã ship & kiểm chứng (`v1.4.2`):** Bộ engine **giấy phép MIT** (`Copyright (c) 2026 Minsea`, tuyên bố `Output Ownership` 100%) thuần stdlib `wb.py` / `workbench_core` hỗ trợ **Python 3.11–3.15** (`verify-core`, `doctor [--check-update] [--check-workspaces]`, `route`, `load`, `project [create --mixin | ready | lock-plan | reopen]`, `pack-context`, `ingest-return`, `skills-sync`, `sync-capabilities`, `evolution-status`, `evolution-toggle`, `evolution-diff`, `evolution-record`), Step 0 `/apwu-new` (`5` nhóm phân loại gồm `W5_EXISTING_DISPATCH`) + `research/00_onboarding_recon.md` + `project ready` nguyên tử + `project lock-plan` + `W5` 3 cấp độ hồi quy nhân quả, **`86` skill OSS thuần permissive (`0` phụ thuộc `mcp:*` bắt buộc trên `12` kho)** + cụm phân xử hòa điểm `mechanisms.json`, **đủ `5` PDP sâu + Mượn Năng Lực Chéo 7 nguyên thủy đóng (`<= 2` mixin)**, Living Evolution Radar không daemon, cầu nối Web-AI khóa kép Group `D`, cấu hình `runtime_profiles.json` trung tính, chuẩn giao tiếp `7` intent, trang chủ README EN/VI trực quan với sơ đồ SVG Light/Dark & Terminal, và `verify-core --portable`.
+- **Đã ship & kiểm chứng (`v1.5.0`):** **ArborGraft** *(tiền thân `APWU`)* bộ engine **giấy phép MIT** (`Copyright (c) 2026 Minsea`, tuyên bố `Output Ownership` 100%) thuần stdlib `wb.py` / `workbench_core` (lệnh `arborgraft` + alias `workbench-core`) hỗ trợ **Python 3.11–3.15** (`verify-core`, `doctor [--check-update] [--check-workspaces]`, `route`, `load`, `project [create --mixin | ready | lock-plan | reopen]`, `pack-context`, `ingest-return`, `skills-sync`, `sync-capabilities`, `evolution-status`, `evolution-toggle`, `evolution-diff`, `evolution-record`, `skill-ablation`), Step 0 `/arborgraft-new` (alias `/apwu-new`; `5` nhóm phân loại gồm `W5_EXISTING_DISPATCH`) + `research/00_onboarding_recon.md` + `project ready` nguyên tử + `project lock-plan` + `W5` 3 cấp độ hồi quy nhân quả, **`89` skill OSS thuần permissive (`3` core + `86` bên thứ ba trên `16` kho, `0` phụ thuộc `mcp:*` bắt buộc)** + `19` nguồn skill chuẩn hóa + cụm phân xử hòa điểm `mechanisms.json`, **đủ `5` PDP sâu + Mượn Năng Lực Chéo 7 nguyên thủy đóng (`<= 2` mixin)**, Living Evolution Radar phân trang không mất dữ liệu `PARTIAL_CURSOR` + Controlled Self-Pruning + `skill-ablation`, chấm kích thước bảo toàn 5 trục `Volume × Risk` + `7/7` BMAD v7.2 + cơ chế phục hồi `RESUME FIRST — RE-DISPATCH LAST`, [Antigravity Native Adapter](adapters/antigravity.md) tùy chọn, [Hồ Sơ Dự Án](project-profile.md), cầu nối Web-AI khóa kép Group `D`, cấu hình `runtime_profiles.json` trung tính, chuẩn giao tiếp `7` intent, trang chủ README EN/VI trực quan với sơ đồ SVG Light/Dark & Terminal, và `verify-core --portable`.
 - **Lộ trình mở:** Bổ sung thêm pack skill & adapter cho IDE mới, và tinh chỉnh công thái học từ các dự án thực chiến.

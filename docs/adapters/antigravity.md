@@ -1,4 +1,4 @@
-<!-- GENERATED FROM docs/adapters/antigravity.md body_sha256=2adb936629eebdb461672ab5edd487fa647d8110e5de128d3f71ca7661a542ab -->
+<!-- GENERATED FROM docs/adapters/antigravity.md body_sha256=3348b13253956173777bd9a3794218562c6b74c9efef538b62b1a617eed6042d -->
 # Antigravity Native Adapter & Optional Projections
 
 > **Optional ADE Integration Guide — Zero Core Lock-In.**
@@ -11,7 +11,7 @@
 Antigravity automatically traverses upward from your working directory to the repository root (`.git`) to discover workspace rules and skills:
 
 - **Workspace Rules (`AGENTS.md`):** Root `AGENTS.md` (and branch `<branch>/AGENTS.md` inside a project workspace) loads automatically with path-based deduplication. Keep root `AGENTS.md <= 120` lines so progressive disclosure stays fast.
-- **Onboarding Slash Skill (`.agents/skills/apwu-new/SKILL.md`):** Discovered automatically via progressive disclosure (only name + description inject until invoked via `/apwu-new` or natural chat). Always keeps its LF SHA-256 header synced to [docs/new-onboarding.md](../new-onboarding.md).
+- **Onboarding Slash Skills (`.agents/skills/arborgraft-new/SKILL.md` + legacy `.agents/skills/apwu-new/SKILL.md`):** Discovered automatically via progressive disclosure (only name + description inject until invoked via `/arborgraft-new`, legacy `/apwu-new`, or natural chat). Always keep their LF SHA-256 headers synced to [docs/new-onboarding.md](../new-onboarding.md).
 - **On-Demand Skill Routing:** Never dump `skills_index.json` into context or register every third-party skill unconditionally in `.agents/skills/`. Query `python -B wb.py --json route "<english keywords>"` first, then load only the selected `SKILL.md`.
 
 ---
@@ -49,7 +49,7 @@ Setting `"disabled": true` in `plugin.json` lets a plugin ship switched off unti
 
 Antigravity supports split-mode two-phase turns (`enter_plan_mode` / `exit_plan_mode`) that align directly with `config/runtime_profiles.json#split_mode_policy`:
 
-- **Planning / Orchestrator Turn (`Tier 1`):** Reads canonical state, runs read-only recon/design adjudication, verifies contracts (`Gate 1/2`, `W2 Plan Lock`, `Group D Data-Egress`), and emits a bounded execution plan. Avoid spawning `invoke_subagent(Model="inherit")` for bulk scanning or mechanical work from a Planning turn (`avoid_inherit_for_bulk: true`).
+- **Planning / Orchestrator Turn (`Tier 1`):** Reads canonical state, runs read-only recon/design adjudication, verifies contracts (`Gate 1/2`, `W2 Plan Lock`, `Group D Data-Egress`), and emits a bounded execution plan. Delegate bulk scanning or mechanical verification cleanly via Execution turns and deterministic scripts; team-specific delegation rules live in git-ignored `config/runtime_profiles.local.json`.
 - **Execution Turn (`Tier 2/3`):** Executes deterministic Python scripts (`verify-core`, `route`, `evolution-diff`, `skill-ablation`), applies bounded edits, runs multi-version test matrices, and hands back early via `enter_plan_mode` if an assumption breaks or a verification fails twice (`Fix-Loop Cap = 2`).
 - **Model Neutrality:** Neither the core engine nor this adapter hardcodes proprietary model names or opaque aliases; operators choose Planner and Executor models freely in IDE settings or git-ignored `config/runtime_profiles.local.json`.
 
@@ -65,6 +65,8 @@ Choose the lightest Antigravity orchestration primitive that fits the write boun
 | **`invoke_subagent` (`research` / `self` / `browser`)** | Isolated read-only codebase research, fresh-context Blind QA (`FRESH_CONTEXT_SAME_HOST` fallback when no external CLI is active), or live UI/browser checks | Cap `3–5` active workers; pass-by-reference returns (`<= 15–20` lines); workers never spawn sub-workers |
 | **`/swarm` (`depth = 1`)** | User-invoked multi-worker fan-out across **strictly disjoint** `Tier 2/3` `work/staging/<task_id>/` paths | Use `workspace: "share"` for concurrent builders; one accountable Integrator runs `TaskStore.integrate()`; **never** use `/teamwork` on overlapping shared-state writes |
 | **`run_workflow` (Python `parallel` / `pipeline` / `phase`)** | Staged multi-file fan-out, corpus sweeps, or multi-angle blind review aggregation where orchestration logic is code | Keep scripts bounded to `JOB` allowlists and emit concise structured receipts |
+
+- **Antigravity Interrupted-Dispatch Recovery (`RESUME FIRST — RE-DISPATCH LAST`):** After a quota/HTTP 429 break, timeout, or context compaction — **BEFORE any file edit** — run `manage_task(Action="list")` and `manage_subagents(Action="list")`, inspect minimal receipts/tail logs (`transcript.jsonl`) of any `errored` subagent, and **resume** genuinely incomplete subagents in-place via `send_message` (and external CLIs via native resume such as `codex exec resume <session_id>`) so prior steps are preserved with `0` duplicate work. Re-dispatch only the verified unfinished delta if native resume fails; never skip a Blind QA track due to same-zone overlap with another reviewer; call `manage_subagents(Action="kill")` only after verifying its complete report was harvested.
 
 ---
 

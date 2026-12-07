@@ -12,7 +12,7 @@ from . import catalog
 from .evolution import EVOLUTION_STATE_NAME, USER_PREFERENCES_NAME, validate_evolution_state_data, validate_user_preferences_data
 from .host import inventory
 from .layout import detect_layout
-from .paths import JSON_MISSING, is_junction, read_json, read_optional_json
+from .paths import JSON_MISSING, is_junction, read_json, read_optional_json, safe_path
 from .runtimes import load_runtime_profiles
 from .skills_sync import load_curated_sources
 
@@ -744,6 +744,10 @@ _ONBOARDING_PROJECTIONS = (
     ".agents/skills/apwu-new/SKILL.md",
     ".opencode/commands/apwu-new.md",
 )
+_ARBORGRAFT_ONBOARDING_PROJECTIONS = (
+    ".agents/skills/arborgraft-new/SKILL.md",
+    ".opencode/commands/arborgraft-new.md",
+)
 _ONBOARDING_GUARDRAIL_TERMS = (
     "doctor",
     "Gate 1",
@@ -832,7 +836,13 @@ def _check_onboarding_projections(root, layout=None):
     layout = layout or detect_layout(root)
     spec_rel = "docs/new-onboarding.md" if layout.mode == "oss" else "01_ARCHITECTURE/NEW_ONBOARDING.md"
     spec_path = root / spec_rel
-    proj_paths = [(rel, root / rel) for rel in _ONBOARDING_PROJECTIONS]
+    profile_rel = "docs/project-profile.md" if layout.mode == "oss" else "01_ARCHITECTURE/PROJECT_PROFILE.md"
+    require_arborgraft = (
+        (root / profile_rel).is_file()
+        or any((root / rel).exists() or (root / rel).is_symlink() for rel in _ARBORGRAFT_ONBOARDING_PROJECTIONS)
+    )
+    active_projections = _ONBOARDING_PROJECTIONS + (_ARBORGRAFT_ONBOARDING_PROJECTIONS if require_arborgraft else ())
+    proj_paths = [(rel, root / rel) for rel in active_projections]
     if not _is_full_apwu_repo(root, layout) and not spec_path.exists() and not any(p.exists() or p.is_symlink() for _, p in proj_paths):
         return []
     findings = []
@@ -1015,6 +1025,17 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
             "templates/**/PROJECT.json",
             "templates/project-manifest.schema.json",
             "skills/**/*.md",
+            "skills/third-party/**/*.json",
+            "skills/third-party/**/*.jsonl",
+            "skills/third-party/**/*.csv",
+            "skills/third-party/**/*.yml",
+            "skills/third-party/**/*.yaml",
+            "skills/third-party/**/*.txt",
+            "skills/third-party/**/LICENSE*",
+            "skills/third-party/**/COPYING*",
+            "skills/third-party/**/NOTICE*",
+            "skills/third-party/**/THIRD-PARTY-NOTICE*",
+            "skills/third-party/**/THIRD_PARTY_NOTICE*",
             *_OSS_SKILL_SCRIPT_GLOBS,
             "skills/curated_skill_sources.json",
             "skills/registry/*.json",
@@ -1023,6 +1044,14 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
         home_patterns = secret_patterns
     else:
         secret_patterns = _L08_SECRET_PATTERNS + (
+            "02_SKILL_LIBRARY/third_party/**/*.md",
+            "02_SKILL_LIBRARY/third_party/**/*.py",
+            "02_SKILL_LIBRARY/third_party/**/*.json",
+            "02_SKILL_LIBRARY/third_party/**/*.jsonl",
+            "02_SKILL_LIBRARY/third_party/**/*.csv",
+            "02_SKILL_LIBRARY/third_party/**/*.yml",
+            "02_SKILL_LIBRARY/third_party/**/*.yaml",
+            "02_SKILL_LIBRARY/third_party/**/*.txt",
             "03_CAPABILITY_ROUTING/tests/**/*.py",
             "04_PROJECT_FACTORY/presets/**/*.md",
             "04_PROJECT_FACTORY/presets/**/*.json",
@@ -1032,6 +1061,14 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
             ".opencode/**/*.md",
         )
         home_patterns = _L08_HOME_PATH_PATTERNS + (
+            "02_SKILL_LIBRARY/third_party/**/*.md",
+            "02_SKILL_LIBRARY/third_party/**/*.py",
+            "02_SKILL_LIBRARY/third_party/**/*.json",
+            "02_SKILL_LIBRARY/third_party/**/*.jsonl",
+            "02_SKILL_LIBRARY/third_party/**/*.csv",
+            "02_SKILL_LIBRARY/third_party/**/*.yml",
+            "02_SKILL_LIBRARY/third_party/**/*.yaml",
+            "02_SKILL_LIBRARY/third_party/**/*.txt",
             "03_CAPABILITY_ROUTING/tests/**/*.py",
             "04_PROJECT_FACTORY/presets/**/*.md",
             "04_PROJECT_FACTORY/presets/**/*.json",
@@ -1051,6 +1088,42 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
         oss_private_re = None
 
     secret_files = list(_iter_core_scan_files(root, secret_patterns, exclude_rels=_LINTER_REL_PATHS))
+    manifest_extra = []
+    if layout.mode == "core":
+        tp_manifest_rel = "02_SKILL_LIBRARY/registry/THIRD_PARTY_SKILL_FILES_SHA256_MANIFEST_V0.1.json"
+        tp_manifest_path = root / tp_manifest_rel
+        if tp_manifest_path.exists() or tp_manifest_path.is_symlink():
+            tp_manifest = None
+            try:
+                safe_man = safe_path(root, tp_manifest_rel)
+                if not safe_man.is_file():
+                    raise ValueError(f"expected regular file at {tp_manifest_rel}")
+                tp_manifest = json.loads(safe_man.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                findings.append(f"THIRD_PARTY_MANIFEST_INVALID: {exc}")
+                tp_manifest = None
+            if tp_manifest is not None:
+                raw_entries = tp_manifest.get("files") if isinstance(tp_manifest, dict) else None
+                if not isinstance(tp_manifest, dict) or not isinstance(raw_entries, list):
+                    findings.append("THIRD_PARTY_MANIFEST_INVALID: expected JSON object with 'files' list")
+                else:
+                    for idx, entry in enumerate(raw_entries):
+                        rel_item = entry.get("path") if isinstance(entry, dict) else None
+                        if not isinstance(rel_item, str) or not rel_item.startswith("02_SKILL_LIBRARY/third_party/"):
+                            findings.append(f"THIRD_PARTY_MANIFEST_INVALID: invalid path at files[{idx}]")
+                            continue
+                        try:
+                            cand = safe_path(root, rel_item)
+                        except ValueError as exc:
+                            findings.append(f"THIRD_PARTY_MANIFEST_INVALID [{rel_item}]: {exc}")
+                            continue
+                        if cand.is_file() and not cand.is_symlink():
+                            manifest_extra.append(cand)
+    seen_secret = set(secret_files)
+    for extra_p in manifest_extra:
+        if extra_p not in seen_secret:
+            secret_files.append(extra_p)
+            seen_secret.add(extra_p)
     if home_patterns == secret_patterns:
         home_set = set(secret_files)
         scan_files = secret_files
@@ -1058,6 +1131,9 @@ def _check_secret_pii_and_portability(root, layout=None, *, include_local=True):
     else:
         secret_set = set(secret_files)
         home_files = list(_iter_core_scan_files(root, home_patterns, exclude_rels=_LINTER_REL_PATHS))
+        for extra_p in manifest_extra:
+            if extra_p not in home_files:
+                home_files.append(extra_p)
         home_set = set(home_files)
         scan_files = secret_files + [p for p in home_files if p not in secret_set]
 

@@ -23,8 +23,8 @@ class RouterAndLoaderTests(unittest.TestCase):
         for left, right in (
             ("code-review", "requesting-code-review"),
             ("requesting-code-review", "code-review"),
-            ("diataxis-writer", "documentation-writer"),
-            ("documentation-writer", "diataxis-writer"),
+            ("using-superpowers", "workbench-router"),
+            ("workbench-router", "using-superpowers"),
             ("security-and-hardening", "security-review"),
             ("security-review", "security-and-hardening"),
         ):

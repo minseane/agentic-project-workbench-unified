@@ -1,7 +1,7 @@
-# APWU Living Evolution Radar (`evolution-radar`)
+# ArborGraft Living Evolution Radar (`evolution-radar`)
 
 > **Zero daemons. Zero background network calls. Zero mid-wave interruptions.**
-> Evolution Radar is APWU's opt-out cadence, lossless delta-scanning, and **Controlled Self-Pruning** mechanism that keeps your harness, presets, and skills current without bloating context, silently skipping truncated deltas, or repeating rejected ideas.
+> Evolution Radar is ArborGraft's *(formerly `APWU`)* opt-out cadence, lossless delta-scanning, and **Controlled Self-Pruning** mechanism that keeps your harness, presets, and skills current without bloating context, silently skipping truncated deltas, or repeating rejected ideas.
 
 ---
 
@@ -10,7 +10,7 @@
 - Local preferences live in git-ignored `config/user_preferences.local.json` (default: `enabled: true`, `cadence_days: 30`, `last_scan_at: null`, `snooze_until: null`).
 - **Zero background network / zero tokens:** `python -B wb.py --json evolution-status` evaluates `DUE | FRESH | SNOOZED | DISABLED` purely from local timestamps and pending cursors in `< 10 ms`.
 - **Unread Cursor Guarantee:** If any workspace still holds an unfinished `pending_cursor` from a truncated scan (`pending_partial_workspaces`), `evolution-status` stays `DUE` (unless explicitly disabled or snoozed) so unread deltas are never masked as `FRESH`.
-- **Cold boundaries only:** At most a single 1-line advisory hint appears at `doctor`, `/apwu-new` intake, or `W5` closeout when status is `DUE`. It NEVER interrupts active `W1..W4` work.
+- **Cold boundaries only:** At most a single 1-line advisory hint appears at `doctor`, `/arborgraft-new` (`/apwu-new`) intake, or `W5` closeout when status is `DUE`. It NEVER interrupts active `W1..W4` work.
 - **Isolated Evolution Session:** Run evolution reviews in a separate fresh conversation so sibling branches never cross-contaminate context.
 - **Instant control:**
   - Snooze: `python -B wb.py --json evolution-toggle --snooze-days 14`

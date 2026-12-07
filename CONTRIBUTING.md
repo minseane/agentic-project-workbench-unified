@@ -1,6 +1,6 @@
-# Contributing to Agentic Project Workbench Unified (`APWU`)
+# Contributing to ArborGraft *(formerly `APWU` — Agentic Project Workbench Unified)*
 
-Thanks for helping improve **APWU**! Keep changes focused, practical, verified, and zero-dependency. See the full maintainer/community workflow in [docs/publishing/github-publishing-and-community.md](docs/publishing/github-publishing-and-community.md) ([Hướng dẫn Tiếng Việt](docs/publishing/two-way-exchange-guide.vi.md)).
+Thanks for helping improve **ArborGraft**! Keep changes focused, practical, verified, and zero-dependency. See the full maintainer/community workflow in [docs/publishing/github-publishing-and-community.md](docs/publishing/github-publishing-and-community.md) ([Hướng dẫn Tiếng Việt](docs/publishing/two-way-exchange-guide.vi.md)).
 
 ## Contribution Rules
 

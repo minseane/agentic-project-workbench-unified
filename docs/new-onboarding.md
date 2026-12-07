@@ -1,19 +1,19 @@
-# APWU `/new` Onboarding Standard (`PDL-5W` + `CSE`)
+# ArborGraft `/new` Onboarding Standard (`PDL-5W` + `CSE`)
 
-> Single canonical specification for onboarding new or adopted projects in **Agentic Project Workbench Unified (`APWU`)**.
+> Single canonical specification for onboarding new or adopted projects in **ArborGraft** — *The Governed Self-Evolving Universal Agentic Project Workbench* *(formerly Agentic Project Workbench Unified / `APWU`)*.
 > Keep Core/Starter `4-Surface` boundaries (`LOCKED` / `EDITABLE` / `APPEND_ONLY` / `HUMAN_CONTROLLED`) and generated branch surfaces (`LOCKED` / `GOVERNANCE` / `MUTABLE` / `DATA` in `harness_surfaces.json`) intact across all stages; preserve append/hash-chain invariants on `_project/registers/`, `tasks/WORK.json`, and `state/checkpoints/`.
 
 ---
 
 ## 0. Scope, Triggers & Unified Gate Sequence
 
-- **Cross-ADE Skill Triggers:**
-  | Host ADE / CLI | Primary Trigger | Fallback |
+- **Cross-ADE Skill Triggers (Primary `/arborgraft-new` + Legacy `/apwu-new` Alias):**
+  | Host ADE / CLI | Primary Trigger | Legacy Alias & Fallback |
   |---|---|---|
-  | **Antigravity IDE / OpenCode / Claude Code** | `/apwu-new` | Natural chat |
-  | **Codex CLI** | `$apwu-new` (from `.agents/skills/apwu-new/SKILL.md`; `/` is reserved for built-in CLI commands) | Natural chat |
-  | **Cursor** | `@apwu-new` / `@docs/new-onboarding.md` (or `/apwu-new` if configured as command) | Natural chat |
-  | **Universal (every ADE)** | Natural chat (*"Read `AGENTS.md` and `docs/new-onboarding.md`, start APWU onboarding"*) | — |
+  | **Antigravity IDE / OpenCode / Claude Code** | `/arborgraft-new` | `/apwu-new` or natural chat |
+  | **Codex CLI** | `$arborgraft-new` (from `.agents/skills/arborgraft-new/SKILL.md`; `/` is reserved for built-in CLI commands) | `$apwu-new` or natural chat |
+  | **Cursor** | `@arborgraft-new` / `@docs/new-onboarding.md` (or `/arborgraft-new` if configured) | `@apwu-new` or natural chat |
+  | **Universal (every ADE)** | Natural chat (*"Read `AGENTS.md` and `docs/new-onboarding.md`, start ArborGraft onboarding"*) | Legacy APWU phrasing supported |
 - **Unified Gate Sequence:** **`Onboarding Gate 1`** (`gate1_bootstrap`) -> **`Onboarding Gate 2`** (`gate2_ready` via `project ready`) -> **`W1 Recon Closeout`** -> **`W2 Plan Lock`** (`project lock-plan`, before `W3` build). Onboarding only discovers intent, locks boundaries, scaffolds the workspace + `research/00_onboarding_recon.md` + initial `JOB`, and verifies `READY` status — it **never** silently starts product feature `BUILD` in the same turn without explicit user launch after **Gate 2**.
 - **CLI Invocation:** `python -B wb.py --json <command>`
 
@@ -27,8 +27,8 @@ Before running any probe or bootstrap, classify the request:
 - **`NEW_PROJECT`:** Greenfield project -> collect user intake -> Stage 1 Tool Discovery -> **Onboarding Gate 1** -> Stage 2 `project create --bootstrap --approve-gate1`.
 - **`RECONFIGURE_EXISTING`:** Adopt or reconfigure an existing repo/folder -> collect user intake -> Stage 1 -> **Onboarding Gate 1** -> Stage 2 scaffolds the APWU control branch and binds the adopted repo/folder path + actual current `PDL-5W` stage in `<branch>/_project/state.md`, `<branch>/research/00_onboarding_recon.md`, and `JOB_BOOTSTRAP_<id>.json` without an artificial `W1` restart.
 - **`AUDIT_ONLY`:** Strictly read-only audit/review -> `0` writes, skip Stage 2 `project create`.
-- **`W5_EXISTING_DISPATCH`:** If `/apwu-new` is invoked on a branch already at `W5` with existing `deliverables/v1`, **never** re-bootstrap or overwrite it — automatically route to the **3-Level `W5` Lifecycle Dispatcher** (`Micro-Fix` | `W5 Mini-Loop` | `Nested Regression` via `project reopen`, §3.2), unless the user explicitly asks to spin off a separate standalone Repo #2.
-- **`AMBIGUOUS_STOP`:** Bare `/new`, `/apwu-new`, `$apwu-new`, `@apwu-new`, or missing **per-project minimum intake** (Items `2`, `3`, and `4a` below; Item `1` Active ADE is auto-detected via `doctor` after intake, while Item `4b` machine preferences are reused on `/new 2+` without triggering `AMBIGUOUS_STOP`) -> **STOP and ask plainly FIRST (`[FACTUAL INTAKE]` with 1 concrete example) — BEFORE running `doctor`, `sync-capabilities --dry-run`, or any online lookup**.
+- **`W5_EXISTING_DISPATCH`:** If `/arborgraft-new` (or legacy `/apwu-new`) is invoked on a branch already at `W5` with existing `deliverables/v1`, **never** re-bootstrap or overwrite it — automatically route to the **3-Level `W5` Lifecycle Dispatcher** (`Micro-Fix` | `W5 Mini-Loop` | `Nested Regression` via `project reopen`, §3.2), unless the user explicitly asks to spin off a separate standalone Repo #2.
+- **`AMBIGUOUS_STOP`:** Bare `/new`, `/arborgraft-new`, `$arborgraft-new`, `@arborgraft-new` (or legacy `/apwu-new`, `$apwu-new`, `@apwu-new`), or missing **per-project minimum intake** (Items `2`, `3`, and `4a` below; Item `1` Active ADE is auto-detected via `doctor` after intake, while Item `4b` machine preferences are reused on `/new 2+` without triggering `AMBIGUOUS_STOP`) -> **STOP and ask plainly FIRST (`[FACTUAL INTAKE]` with 1 concrete example) — BEFORE running `doctor`, `sync-capabilities --dry-run`, or any online lookup**.
 
 Collect **per-project minimum intake** (`1` + `2` + `3` + `4a`) cleanly on first contact, plus `4b` on `/new 1`:
 1. **Active ADE / Runtime:** Auto-detect via `doctor` (`detected_host` + `detected_host_source`). Ask **only** when detection is `LEGACY_FALLBACK_UNSPECIFIED` or ambiguous; never re-ask when known.
@@ -51,7 +51,7 @@ Collect **per-project minimum intake** (`1` + `2` + `3` + `4a`) cleanly on first
 - **Context Budget Guard (`~60–70%`):** Pre-Gate 1 keeps `0` disk writes (emit an in-chat Continuation Packet if handing off sessions); post-Gate 1 saves state in `<branch>/research/00_onboarding_recon.md` + `_project/state.md` + `checkpoint`.
 - **No Unfamiliar Jargon:** Recommend concrete options with plain-language pros/cons and `[Recommended Default]` for `[DECISION GRILL]` choices (`[FACTUAL INTAKE]` never invents defaults).
 
-**Bare `/new` Rule:** If the user invokes `/new`, `/apwu-new`, `$apwu-new`, or `@apwu-new` with missing **per-project minimum intake items (`2`, `3`, `4a`)** (Active ADE Item `1` is auto-detected after intake, and saved `4b` preferences do not trigger a stop on `/new 2+`), **STOP and ask concisely in plain, non-jargon language FIRST** — BEFORE running `doctor`, `sync-capabilities --dry-run`, or any online lookup. Before **Gate 1** is explicitly approved: **0 disk writes**, **0 installs**, **0 network downloads/uploads**, **0 premature PDP guessing**.
+**Bare `/new` Rule:** If the user invokes `/new`, `/arborgraft-new`, `$arborgraft-new`, `@arborgraft-new` (or legacy `/apwu-new`, `$apwu-new`, `@apwu-new`) with missing **per-project minimum intake items (`2`, `3`, `4a`)** (Active ADE Item `1` is auto-detected after intake, and saved `4b` preferences do not trigger a stop on `/new 2+`), **STOP and ask concisely in plain, non-jargon language FIRST** — BEFORE running `doctor`, `sync-capabilities --dry-run`, or any online lookup. Before **Gate 1** is explicitly approved: **0 disk writes**, **0 installs**, **0 network downloads/uploads**, **0 premature PDP guessing**.
 
 ### 1.2 Stage 1 `Tool Discovery` & Full Contract `A–D` Required Before Gate 1
 Run **Stage 1 `Tool Discovery`** only **after** the user provides the initial intake items, keeping 4 operational classes separate:

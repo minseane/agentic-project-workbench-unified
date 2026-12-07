@@ -2,7 +2,7 @@
 
 ## Reporting a Vulnerability
 
-If you discover a path-traversal issue, symlink escape, secret leak, or unsafe command invocation bug in `agent-workbench`, please report it privately via GitHub Security Advisories (`Security -> Advisories -> Report a vulnerability`) rather than opening a public issue.
+If you discover a path-traversal issue, symlink escape, secret leak, or unsafe command invocation bug in **ArborGraft** (`workbench_core`), please report it privately via GitHub Security Advisories (`Security -> Advisories -> Report a vulnerability`) rather than opening a public issue.
 
 ## Built-In Hardening
 

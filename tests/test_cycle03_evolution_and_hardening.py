@@ -467,7 +467,7 @@ class Cycle03EvolutionAndHardeningTests(unittest.TestCase):
                 os.chdir(td)
                 with patch.dict(os.environ, {}, clear=False):
                     os.environ.pop("WORKBENCH_ROOT", None)
-                    with self.assertRaisesRegex(ValueError, "unable to locate APWU repository root"):
+                    with self.assertRaisesRegex(ValueError, "unable to locate (?:ArborGraft/)?APWU repository root"):
                         layout_mod.discover_repo_root(fake_mod)
             finally:
                 os.chdir(old_cwd)

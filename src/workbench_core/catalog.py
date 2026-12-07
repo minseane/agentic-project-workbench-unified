@@ -38,6 +38,8 @@ SCOPE_ALIASES = "03_CAPABILITY_ROUTING/config/scope_aliases.json"
 V2_POLICY = "03_CAPABILITY_ROUTING/config/skill_v2_policy.json"
 BRANCH_REGISTRY = "04_PROJECT_FACTORY/PROJECT_BRANCH_REGISTRY.json"
 IMPORTED_FILES = LIBRARY + "/registry/IMPORTED_SKILL_FILES_SHA256_MANIFEST_V0.1.json"
+CORE_THIRD_PARTY = LIBRARY + "/third_party"
+THIRD_PARTY_MANIFEST = LIBRARY + "/registry/THIRD_PARTY_SKILL_FILES_SHA256_MANIFEST_V0.1.json"
 PARTITIONS = {"main": "main", "secondary": "secondary", "secondary_design": "design"}
 _ALLOWED_RULE_KEYS = frozenset({"dependencies", "supported_hosts", "negative_triggers", "positive_triggers", "conflicts_with"})
 _COMPACT_CATALOG_MAX_BYTES = 50 * 1024
@@ -138,9 +140,120 @@ def _canonical(root, exclusions, rules):
     if found != set(expected) or sorted(retired_ids) != exclusions:
         raise ValueError("original hash manifest or retired list disagrees with partitions")
     _unique([item["id"] for item in result], "canonical IDs")
-    if set(rules) - {item["id"] for item in result}:
-        raise ValueError("routing rule points to unknown Skill")
     return sorted(result, key=lambda row: row["id"])
+
+
+def _core_third_party(root, exclusions, rules, seen_ids):
+    """Load and verify tracked Core third-party MIT/Apache-2.0/BSD skill packs."""
+    root_path = Path(root).resolve(strict=True)
+    tp_dir = safe_path(root_path, CORE_THIRD_PARTY)
+    man_path = safe_path(root_path, THIRD_PARTY_MANIFEST)
+    has_dir = tp_dir.exists() or tp_dir.is_symlink()
+    has_man = man_path.exists() or man_path.is_symlink()
+    if not has_dir and not has_man:
+        return []
+    if not has_dir or not has_man:
+        raise ValueError("Core third_party directory and THIRD_PARTY_SKILL_FILES_SHA256_MANIFEST_V0.1.json must both exist")
+    if tp_dir.is_symlink() or is_junction(tp_dir) or not tp_dir.is_dir():
+        raise ValueError(f"Core third_party root must be a regular directory: {CORE_THIRD_PARTY}")
+
+    manifest = read_json(root_path, THIRD_PARTY_MANIFEST)
+    if (
+        not isinstance(manifest, dict)
+        or type(manifest.get("schema_version")) is not int
+        or manifest["schema_version"] != 1
+        or not isinstance(manifest.get("files"), list)
+        or type(manifest.get("file_count")) is not int
+        or len(manifest["files"]) != manifest["file_count"]
+    ):
+        raise ValueError("invalid THIRD_PARTY_SKILL_FILES_SHA256_MANIFEST_V0.1.json")
+
+    expected_files = {}
+    for item in manifest["files"]:
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str) or not isinstance(item.get("sha256"), str):
+            raise ValueError("invalid file entry in third-party SHA manifest")
+        rel = item["path"]
+        if "\\" in rel or not rel.startswith(CORE_THIRD_PARTY + "/") or rel in expected_files or not HEX.fullmatch(item["sha256"]):
+            raise ValueError(f"invalid third-party manifest entry: {rel}")
+        stable_read(root_path, rel, item["sha256"])
+        expected_files[rel] = item["sha256"].lower()
+
+    actual_files = set()
+    for dirpath, dirnames, filenames in os.walk(tp_dir, followlinks=False, onerror=_raise_walk_error):
+        cur_dir = Path(dirpath)
+        kept = []
+        for dname in sorted(dirnames):
+            if dname == "__pycache__":
+                continue
+            sub = cur_dir / dname
+            if sub.is_symlink() or is_junction(sub):
+                raise ValueError(f"symlink or junction rejected inside {CORE_THIRD_PARTY}: {dname}")
+            kept.append(dname)
+        dirnames[:] = kept
+        for fname in sorted(filenames):
+            if fname.endswith(".pyc") or fname == ".DS_Store":
+                continue
+            fpath = cur_dir / fname
+            if fpath.is_symlink() or is_junction(fpath):
+                raise ValueError(f"symlink or junction rejected inside {CORE_THIRD_PARTY}: {fname}")
+            actual_files.add(fpath.relative_to(root_path).as_posix())
+    if actual_files != set(expected_files):
+        missing = sorted(set(expected_files) - actual_files)
+        extra = sorted(actual_files - set(expected_files))
+        raise ValueError(f"third-party SHA manifest disagrees with files (missing={missing[:3]}, extra={extra[:3]})")
+
+    rows = []
+    for upstream_dir in sorted(p for p in tp_dir.iterdir() if p.is_dir() and not p.name.startswith(".")):
+        spdx, lic_name = verify_upstream_license(upstream_dir)
+        for skill_md in sorted(upstream_dir.glob("*/SKILL.md")):
+            sid = skill_md.parent.name
+            if sid in exclusions or sid in seen_ids:
+                raise ValueError(f"invalid or duplicate Core third-party Skill ID: {sid}")
+            seen_ids.add(sid)
+            rel = f"{CORE_THIRD_PARTY}/{upstream_dir.name}/{sid}/SKILL.md"
+            if rel not in expected_files:
+                raise ValueError(f"Core third-party Skill missing from manifest: {rel}")
+            rule = _validate_rule_entry(sid, rules.get(sid, {}))
+            rec = _record(
+                root_path,
+                rel,
+                expected_files[rel],
+                sid,
+                key=sid,
+                partition="third-party",
+                status="canonical",
+                route_enabled=True,
+                source_version="1.0.0",
+                source={
+                    "type": "third-party",
+                    "upstream": upstream_dir.name,
+                    "license": spdx,
+                    "license_file": lic_name,
+                    "manifest": THIRD_PARTY_MANIFEST,
+                },
+                routing_evidence=RULES if rule else None,
+                reference_hashes=_oss_reference_hashes(root_path, rel),
+                **({"dependencies": []} | rule),
+            )
+            _validate_third_party_skill_license(
+                rec.get("license"), spdx, f"{upstream_dir.name}/{sid}/SKILL.md"
+            )
+            bad_issues = [
+                iss for iss in rec.get("issues", ())
+                if not iss.startswith("missing:") or iss in {"missing:name", "missing:description"}
+            ]
+            if bad_issues or not str(rec.get("name") or "").strip() or not str(rec.get("description") or "").strip():
+                raise ValueError(
+                    f"Core third-party skill {upstream_dir.name}/{sid} has invalid SKILL.md frontmatter: "
+                    f"{bad_issues or ['empty name/description']}"
+                )
+            mcp_deps = [d for d in (rec.get("dependencies") or []) if isinstance(d, str) and d.strip().casefold().startswith("mcp:")]
+            if mcp_deps:
+                raise ValueError(
+                    f"Core third-party skill {upstream_dir.name}/{sid!r} declares disallowed MCP dependency {mcp_deps!r}"
+                )
+            rows.append(rec)
+    return sorted(rows, key=lambda row: row["id"])
 
 def _imports(root, canonical, exclusions):
     imported = read_json(root, RECEIPT)
@@ -201,7 +314,26 @@ def build(root):
     rules = read_json(root, RULES)
     if not isinstance(rules, dict):
         raise ValueError("routing_rules.json must be a JSON object")
-    canonical = _canonical(root, exclusions, rules)
+    archive_canonical = _canonical(root, exclusions, rules)
+    seen_ids = {row["id"] for row in archive_canonical}
+    tp_canonical = _core_third_party(root, exclusions, rules, seen_ids)
+    canonical = sorted(archive_canonical + tp_canonical, key=lambda row: row["id"])
+    _unique([item["id"] for item in canonical], "canonical IDs")
+    canonical_ids = {item["id"] for item in canonical}
+    if set(rules) - canonical_ids:
+        raise ValueError("routing rule points to unknown Skill")
+    for sid, rdata in rules.items():
+        if not isinstance(rdata, dict):
+            continue
+        conflicts = rdata.get("conflicts_with") or []
+        if not isinstance(conflicts, list):
+            raise ValueError(f"conflicts_with for {sid} must be a list")
+        for peer in conflicts:
+            if peer == sid or peer not in canonical_ids:
+                raise ValueError(f"invalid conflicts_with target {peer!r} for {sid}")
+            peer_conflicts = (rules.get(peer) or {}).get("conflicts_with") or []
+            if sid not in peer_conflicts:
+                raise ValueError(f"asymmetric conflicts_with relation between {sid} and {peer}")
     candidates, variants = _imports(root, {row["id"]: row for row in canonical}, exclusions)
     links = defaultdict(list)
     for row in variants:
@@ -210,6 +342,8 @@ def build(root):
         row["variants"] = links[row["id"]]
     counts = dict(Counter(row["partition"] for row in variants))
     counts.update(canonical=len(canonical), candidate=len(candidates), no_route=len(exclusions))
+    if tp_canonical:
+        counts["third_party"] = len(tp_canonical)
     return dict(schema_version=1, canonical=canonical, candidates=candidates, variants=variants,
                 exclusions=exclusions, counts=counts)
 
@@ -369,19 +503,43 @@ def validate_portable(root, path=REGISTRY):
     canonical = actual.get("canonical") or []
     canon_by_id = {}
     found_rels = set()
+    tp_rows = []
     for row in canonical:
         sid = row["id"]
         if sid in exclusions or sid in canon_by_id:
             raise ValueError(f"invalid or duplicate canonical Skill in portable check: {sid}")
-        expected_rel = f"{row['partition']}/skills/{sid}/SKILL.md"
-        if row.get("path") != f"{LOCAL}/{expected_rel}" or expected_rel not in expected_sums:
-            raise ValueError(f"canonical Skill path missing from SHA manifest: {sid}")
-        if row.get("sha256") != expected_sums[expected_rel]:
-            raise ValueError(f"canonical Skill SHA differs from manifest: {sid}")
+        if row.get("partition") == "third-party":
+            tp_rows.append(row)
+        else:
+            expected_rel = f"{row['partition']}/skills/{sid}/SKILL.md"
+            if row.get("path") != f"{LOCAL}/{expected_rel}" or expected_rel not in expected_sums:
+                raise ValueError(f"canonical Skill path missing from SHA manifest: {sid}")
+            if row.get("sha256") != expected_sums[expected_rel]:
+                raise ValueError(f"canonical Skill SHA differs from manifest: {sid}")
+            found_rels.add(expected_rel)
         canon_by_id[sid] = row
-        found_rels.add(expected_rel)
     if found_rels != set(expected_sums):
         raise ValueError("canonical registry does not cover LOCAL_SKILL_LIBRARY_SHA256SUMS.txt")
+
+    legacy_ids = {sid for sid, r in canon_by_id.items() if r.get("partition") != "third-party"}
+    tp_root_path = Path(root) / CORE_THIRD_PARTY
+    tp_man_path = Path(root) / THIRD_PARTY_MANIFEST
+    has_tp_surface = (
+        bool(tp_rows)
+        or tp_root_path.exists()
+        or tp_root_path.is_symlink()
+        or tp_man_path.exists()
+        or tp_man_path.is_symlink()
+    )
+    if has_tp_surface:
+        rules = read_json(root, RULES)
+        if not isinstance(rules, dict):
+            raise ValueError("routing_rules.json must be a JSON object")
+        expected_tp = _core_third_party(root, exclusions, rules, set(legacy_ids))
+    else:
+        expected_tp = []
+    if len(tp_rows) != len(expected_tp):
+        raise ValueError(f"portable registry third-party skill count mismatch: {len(tp_rows)} != {len(expected_tp)}")
 
     # Verify tracked source_candidates/ and source_variants/ files against IMPORTED_SKILL_FILES_SHA256_MANIFEST_V0.1.json.
     imported_manifest = read_json(root, IMPORTED_FILES)
@@ -397,12 +555,33 @@ def validate_portable(root, path=REGISTRY):
     if any(row.get("route_enabled") is not False for row in actual["candidates"] + actual["variants"]):
         raise ValueError("inactive candidate or variant cannot have route_enabled=True")
 
+    links = defaultdict(list)
+    for row in variants:
+        links[row["id"]].append(row["key"])
+    for exp_tp in expected_tp:
+        exp_tp_full = dict(exp_tp, variants=links[exp_tp["id"]])
+        act_tp = canon_by_id.get(exp_tp["id"])
+        if act_tp is None:
+            raise ValueError(f"portable registry missing third-party skill: {exp_tp['id']}")
+        if version == 2:
+            act_tp_base = {
+                k: v for k, v in act_tp.items()
+                if k not in {"project_scopes", "lifecycle_tier", "demotion_reason"}
+            }
+            act_tp_base["route_enabled"] = True
+        else:
+            act_tp_base = dict(act_tp)
+        if act_tp_base != exp_tp_full:
+            raise ValueError(f"portable registry third-party skill differs from tracked source: {exp_tp['id']}")
+
     expected_counts = dict(Counter(row["partition"] for row in variants))
     expected_counts.update(
         canonical=len(canonical),
         candidate=len(candidates),
         no_route=len(exclusions),
     )
+    if expected_tp:
+        expected_counts["third_party"] = len(expected_tp)
 
     counts = actual.get("counts") or {}
     if counts.get("canonical") != len(canonical) or counts.get("no_route") != len(exclusions):
@@ -438,13 +617,16 @@ def validate(root, path=REGISTRY):
         raise ValueError("registry differs from reproducible source build")
     return expected["counts"]
 
-def write_registry(root, path=REGISTRY):
+def write_registry(root, path=REGISTRY, *, overwrite=False):
     payload = build_v2(root) if path.endswith("V0.2.json") else build(root)
     content = json_bytes(payload)
     target = safe_path(root, path)
     target.parent.mkdir(exist_ok=True)
-    with safe_path(root, path).open("xb") as stream:
-        stream.write(content)
+    if overwrite:
+        _atomic_pair_write(target, content)
+    else:
+        with safe_path(root, path).open("xb") as stream:
+            stream.write(content)
     return validate(root, path)
 
 
@@ -538,10 +720,11 @@ def verify_upstream_license(upstream_dir):
             if extra in seen_lic:
                 continue
             uname = extra.name.upper()
-            if uname.startswith(("LICENSE", "COPYING", "NOTICE")):
+            is_notice_file = uname.startswith(("NOTICE", "THIRD-PARTY-NOTICE", "THIRD_PARTY_NOTICE"))
+            if uname.startswith(("LICENSE", "COPYING")) or is_notice_file:
                 rel_lbl = f"{upath.name}/{extra.relative_to(upath).as_posix()}"
                 txt = _read_regular_license_text(extra, label=rel_lbl)
-                if _DISALLOWED_LICENSES_RE.search(txt) or (uname.startswith("NOTICE") and re.search(r"(?i)\bproprietary\b", txt)):
+                if _DISALLOWED_LICENSES_RE.search(txt) or (is_notice_file and re.search(r"(?i)\bproprietary\b", txt)):
                     raise ValueError(f"disallowed license notice in {rel_lbl}")
                 if uname.startswith(("LICENSE", "COPYING")):
                     nested_spdx = _classify_license_text(txt, rel_lbl)
@@ -807,8 +990,16 @@ def _write_exclusive_temp(directory, prefix, suffix, payload):
 def _atomic_pair_write(target, payload_bytes, companion_target=None, companion_bytes=None):
     """Write primary (and optional companion) registry files with lock & exclusive rollback."""
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_symlink() or is_junction(target):
+        raise ValueError(f"refusing to write symlink/junction target: {target}")
+    if companion_target is not None and (companion_target.is_symlink() or is_junction(companion_target)):
+        raise ValueError(f"refusing to write symlink/junction target: {companion_target}")
     lock_path = target.with_name(f".{target.name}.lock")
-    with lock_path.open("a+b", buffering=0) as lock_stream, _lock(lock_stream):
+    if lock_path.is_symlink() or is_junction(lock_path):
+        raise ValueError(f"refusing to follow symlink/junction lock file: {lock_path}")
+    open_flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    lock_fd = os.open(lock_path, open_flags, 0o600)
+    with os.fdopen(lock_fd, "r+b", buffering=0) as lock_stream, _lock(lock_stream):
         tmp_primary = None
         tmp_companion = None
         backup_primary = None

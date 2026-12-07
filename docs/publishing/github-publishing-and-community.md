@@ -1,6 +1,6 @@
 # GitHub Publishing, Releases & Two-Way Exchange Playbook
 
-> Practical maintainer and contributor workflow for **APWU** projects shipped on GitHub — covering repo settings, Human-First presentation, SemVer ZIP releases, and **bidirectional `main <-> Users` synchronization**.
+> Practical maintainer and contributor workflow for **ArborGraft** *(formerly `APWU`)* projects shipped on GitHub — covering repo settings, Human-First presentation, SemVer ZIP releases, and **bidirectional `main <-> Users` synchronization**.
 
 ---
 
@@ -41,18 +41,18 @@ Follow **Epoch-Locked Pragmatic SemVer** (`vX.Y.Z`) to prevent version inflation
 3. **Generate Clean Deterministic Release ZIP + SHA-256:**
    Never zip `.git/`, `__pycache__/`, `workspaces/`, `*.local.json`, or raw temporary directories. Build from `git archive` (or allowlisted filtered copy):
    ```bash
-   git archive --format=zip --prefix=agentic-project-workbench-unified-vX.Y.Z/ -o agentic-project-workbench-unified-vX.Y.Z.zip vX.Y.Z
+   git archive --format=zip --prefix=arborgraft-vX.Y.Z/ -o arborgraft-vX.Y.Z.zip vX.Y.Z
    ```
-   Compute and record the archive SHA-256 (`sha256sum` / `Get-FileHash -Algorithm SHA256`), then attach both the `.zip` and `.sha256` to the GitHub Release (`gh release create vX.Y.Z agentic-project-workbench-unified-vX.Y.Z.zip ...`, or let `.github/workflows/release.yml` publish them automatically on tag push) with plain `BEFORE -> AFTER` release notes.
+   Compute and record the archive SHA-256 (`sha256sum` / `Get-FileHash -Algorithm SHA256`), then attach both the `.zip` and `.sha256` to the GitHub Release (`gh release create vX.Y.Z arborgraft-vX.Y.Z.zip ...`, or let `.github/workflows/release.yml` publish them automatically on tag push) with plain `BEFORE -> AFTER` release notes.
 
 ---
 
 ## 3. Two-Way Maintainer <-> User Exchange (`main <-> Users`)
 
-APWU is designed so upstream improvements flow smoothly **down to users** without clobbering their work, while real fixes and presets flow **back upstream**.
+ArborGraft *(formerly `APWU`)* is designed so upstream improvements flow smoothly **down to users** without clobbering their work, while real fixes and presets flow **back upstream**.
 
 ### 3.1 Downstream: Upstream `main` -> Users (Update Notice + Non-Destructive Upgrades)
-1. **Opt-In Update Check & AI Notice (`0` Silent Network Calls):** Run `python -B wb.py --json doctor --check-update` (or ask your AI assistant *"Check for APWU updates"*). APWU checks `https://api.github.com/repos/<owner>/<repo>/releases/latest` read-only, detects `git_clone` vs `zip_extract`, tells you calmly if a newer SemVer release exists, and **never** auto-overwrites local files (`"auto_applied": false`).
+1. **Opt-In Update Check & AI Notice (`0` Silent Network Calls):** Run `python -B wb.py --json doctor --check-update` (or ask your AI assistant *"Check for ArborGraft updates"*). ArborGraft checks `https://api.github.com/repos/<owner>/<repo>/releases/latest` read-only, detects `git_clone` vs `zip_extract`, tells you calmly if a newer SemVer release exists, and **never** auto-overwrites local files (`"auto_applied": false`).
 2. **Isolated User State:** Personal projects live under git-ignored `workspaces/<id>/`; machine runtime policies, UI preferences, tool snapshots, and custom leak rules stay in `config/*.local.json` and optional `config/private_leak_rules.json`; external synced skills stay in `skills/local_catalog/`.
 3. **Option A — Git Clone Upgrade:** Run `git checkout main && git pull --ff-only origin main` (never pull `origin main` while checked out on a feature branch), then run `python -B wb.py --json doctor` and `python -B wb.py --json verify-core --portable`.
 4. **Option B — Downloaded Release ZIP Upgrade (No Git Needed):** Verify the `.sha256` checksum, extract the new ZIP into a **new sibling folder** (never overwrite an active folder in place), copy **only** `workspaces/`, `config/*.local.json`, optional `config/private_leak_rules.json`, and optional `skills/local_catalog/` from the old folder (merge `config/project_registry.json` entries only if `--track-registry` was used), verify the copy with `doctor` & `verify-core --portable`, then archive the old folder.

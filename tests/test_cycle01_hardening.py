@@ -338,8 +338,8 @@ class PublicCycle01HardeningTests(unittest.TestCase):
                     references=[sample_ref],
                 )
 
-        # Q17: 86/86 exact IDs + negation abstention
-        self.assertEqual(len(idx["canonical"]), 86)
+        # Q17: 89/89 exact IDs + negation abstention
+        self.assertEqual(len(idx["canonical"]), 89)
         for item in idx["canonical"]:
             dec = router.route(idx, item["id"], host="codex")
             self.assertEqual(dec["status"], "SELECTED", item["id"])

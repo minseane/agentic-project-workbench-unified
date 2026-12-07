@@ -1,6 +1,6 @@
 # Extension Guide
 
-`agent-workbench` exposes four clean extension points built purely on Python's standard library:
+**ArborGraft** (`workbench_core`) exposes four clean extension points built purely on Python's standard library:
 
 ## 1. Add an ADE / Runtime Adapter
 - Declare the new runtime under `config/runtime_profiles.json` (`executable_nt`, `executable_posix`, `timeout`, `paid_external_cli`).

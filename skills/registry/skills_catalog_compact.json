@@ -1,12 +1,12 @@
 {
   "counts": {
-    "active": 86,
+    "active": 89,
     "candidate": 0,
-    "canonical": 86,
+    "canonical": 89,
     "cold_archive": 0,
     "core": 3,
     "no_route": 0,
-    "third_party": 83
+    "third_party": 86
   },
   "full_index_path": "skills/registry/skills_index.json",
   "schema_version": 1,
@@ -44,6 +44,14 @@
       "upstream": "everything-claude-code"
     },
     {
+      "id": "analysis-of-competing-hypotheses",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/radarist-analytic-skills/analysis-of-competing-hypotheses/SKILL.md",
+      "summary": "Ranks rival explanations of a question by which one the evidence contradicts least (Heuer's Analysis of Competing Hypotheses — ACH — CIA)...",
+      "upstream": "radarist-analytic-skills"
+    },
+    {
       "id": "anthropic-pdf",
       "license": "Apache-2.0",
       "partition": "third-party",
@@ -60,12 +68,12 @@
       "upstream": "everything-claude-code"
     },
     {
-      "id": "autoplan",
+      "id": "benchmark-optimization-loop",
       "license": "MIT",
       "partition": "third-party",
-      "path": "skills/third-party/gstack/autoplan/SKILL.md",
-      "summary": "Auto-review pipeline — runs the CEO, design, eng and DX reviews in order (lean run: one reviewer), auto-deciding",
-      "upstream": "gstack"
+      "path": "skills/third-party/everything-claude-code/benchmark-optimization-loop/SKILL.md",
+      "summary": "Turn a user's improvement goal into a bounded benchmark-guided loop: define success and hard constraints, establish a baseline, test one-...",
+      "upstream": "everything-claude-code"
     },
     {
       "id": "brainstorming",
@@ -164,6 +172,22 @@
       "upstream": "tronghieu-agent-skills"
     },
     {
+      "id": "cross-domain-analogy-finder",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/jurgendn-agent-skills/cross-domain-analogy-finder/SKILL.md",
+      "summary": "Find a concept's structural twin in a distant field — to borrow a solution, or to check whether the idea already exists under another name",
+      "upstream": "jurgendn-agent-skills"
+    },
+    {
+      "id": "data-cleaning",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/magnus919-agent-skills/data-cleaning/SKILL.md",
+      "summary": "Clean, profile, validate, reshape, and document messy tabular, text, JSON, and relational data through an evidence-first, reproducible wo...",
+      "upstream": "magnus919-agent-skills"
+    },
+    {
       "id": "deep-reader",
       "license": "MIT",
       "partition": "third-party",
@@ -242,14 +266,6 @@
       "path": "skills/third-party/addyosmani-agent-skills/documentation-and-adrs/SKILL.md",
       "summary": "Records decisions and documentation, and detects when documentation has drifted from the code it describes",
       "upstream": "addyosmani-agent-skills"
-    },
-    {
-      "id": "documentation-writer",
-      "license": "MIT",
-      "partition": "third-party",
-      "path": "skills/third-party/awesome-copilot/documentation-writer/SKILL.md",
-      "summary": "Diátaxis Documentation Expert",
-      "upstream": "awesome-copilot"
     },
     {
       "id": "domain-modeling",
@@ -364,14 +380,6 @@
       "upstream": "everything-claude-code"
     },
     {
-      "id": "living-docs-governance",
-      "license": "MIT",
-      "partition": "third-party",
-      "path": "skills/third-party/everything-claude-code/living-docs-governance/SKILL.md",
-      "summary": "Keep a long-lived project's documentation from rotting by assigning existing project docs clear constitution, map, status, and history ro...",
-      "upstream": "everything-claude-code"
-    },
-    {
       "id": "mcp-builder",
       "license": "Apache-2.0",
       "partition": "third-party",
@@ -396,28 +404,20 @@
       "upstream": "context-engineering-skills"
     },
     {
+      "id": "mutation-challenger",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/inanna-malick-agent-skills/mutation-challenger/SKILL.md",
+      "summary": "Test whether an all-green unit or property suite actually enforces a module's contract by seeding small, realistic semantic edits in a sc...",
+      "upstream": "inanna-malick-agent-skills"
+    },
+    {
       "id": "plan-canvas",
       "license": "MIT",
       "partition": "third-party",
       "path": "skills/third-party/everything-claude-code/plan-canvas/SKILL.md",
       "summary": "Open plans and HTML artifacts in a local browser canvas where the human annotates elements, chats, and approves or requests changes witho...",
       "upstream": "everything-claude-code"
-    },
-    {
-      "id": "plan-ceo-review",
-      "license": "MIT",
-      "partition": "third-party",
-      "path": "skills/third-party/gstack/plan-ceo-review/SKILL.md",
-      "summary": "CEO/founder-mode plan review",
-      "upstream": "gstack"
-    },
-    {
-      "id": "plan-eng-review",
-      "license": "MIT",
-      "partition": "third-party",
-      "path": "skills/third-party/gstack/plan-eng-review/SKILL.md",
-      "summary": "Use when you plan a feature before building it, or review a plan: locks in architecture, data flow, diagrams, edge cases, test coverage a...",
-      "upstream": "gstack"
     },
     {
       "id": "plan-orchestrate",
@@ -460,6 +460,14 @@
       "upstream": "context-engineering-skills"
     },
     {
+      "id": "proptest-praxis",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/inanna-malick-agent-skills/proptest-praxis/SKILL.md",
+      "summary": "Distill executable reference models, refinement mappings, and high-leverage scenario generators for complex modules, verify equivalence w...",
+      "upstream": "inanna-malick-agent-skills"
+    },
+    {
       "id": "python-patterns",
       "license": "MIT",
       "partition": "third-party",
@@ -482,6 +490,14 @@
       "path": "skills/core/qa-funnel/SKILL.md",
       "summary": "Execute the 3-tier verification and cross-model QA funnel (deterministic Tier 0 -> surface sweep Tier 1 -> blind deep review Tier 2) with...",
       "upstream": "starter-core"
+    },
+    {
+      "id": "quantitative-sanity-check",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/radarist-analytic-skills/quantitative-sanity-check/SKILL.md",
+      "summary": "Recomputes the arithmetic that a document's own numbers imply — CAGR and compounding, price × volume unit economics, percentage vs percen...",
+      "upstream": "radarist-analytic-skills"
     },
     {
       "id": "receiving-code-review",
@@ -522,6 +538,14 @@
       "path": "skills/third-party/everything-claude-code/research-ops/SKILL.md",
       "summary": "Evidence-first current-state research workflow for ECC",
       "upstream": "everything-claude-code"
+    },
+    {
+      "id": "root-and-branch",
+      "license": "MIT",
+      "partition": "third-party",
+      "path": "skills/third-party/inanna-malick-agent-skills/root-and-branch/SKILL.md",
+      "summary": "Trace defects upslope to their shared architectural cause across internal and upstream repositories, pan sibling paths via generative syn...",
+      "upstream": "inanna-malick-agent-skills"
     },
     {
       "id": "search-first",

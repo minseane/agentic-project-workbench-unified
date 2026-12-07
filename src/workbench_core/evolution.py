@@ -19,7 +19,9 @@ from .paths import (
     is_junction,
     json_bytes,
     read_json,
+    read_optional_json,
     relative,
+    resolve_library_root,
     safe_path,
     stable_read,
     strict_json_loads,
@@ -1097,6 +1099,7 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
     active_cursor = prev_cursor
     prev_target = active_cursor.get("target_git_head") if active_cursor else None
     prev_completed = set(active_cursor.get("completed_files") or []) if active_cursor else set()
+    prev_completed_shas = dict(active_cursor.get("completed_shas") or {}) if active_cursor else {}
     prev_pc_files = dict(active_cursor.get("files") or {}) if active_cursor else {}
     cursor_advanced_head = False
 
@@ -1116,6 +1119,7 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
             # Target commit was rebased away; discard cursor and scan from scratch.
             active_cursor = None
             prev_completed = set()
+            prev_completed_shas = {}
             prev_pc_files = {}
             prev_target = None
 
@@ -1135,6 +1139,7 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
             watermark_status = "WATERMARK_RESET_REBASED"
             active_cursor = None
             prev_completed = set()
+            prev_completed_shas = {}
             prev_pc_files = {}
             prev_target = None
         else:
@@ -1179,6 +1184,7 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
     file_entries = []
     next_pending_files = {}
     next_completed_files = set()
+    next_completed_shas = {}
 
     for rel in SIGNAL_FILES:
         if active_cursor is not None and rel in prev_completed and not include_dirty:
@@ -1189,7 +1195,10 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
         parts = []
         pre_redacted = False
         strategy = "GIT_DIFF"
-        if active_cursor is not None and rel in prev_completed and cursor_advanced_head and prev_target:
+        if active_cursor is not None and rel in prev_completed and not cursor_advanced_head:
+            # Already consumed committed history through prev_target == head_sha; skip re-fetching committed diffs.
+            pass
+        elif active_cursor is not None and rel in prev_completed and cursor_advanced_head and prev_target:
             # Already consumed through prev_target; only inspect prev_target..head_sha for this file.
             diff_rc, diff_out, diff_err = _run_git(
                 ws_dir, ["diff", "--unified=2", f"{prev_target}..{head_sha}", "--", rel]
@@ -1280,6 +1289,15 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
 
         raw_diff = combined.encode("utf-8")
         raw_diff_sha = digest(raw_diff)
+        if (
+            active_cursor is not None
+            and include_dirty
+            and not cursor_advanced_head
+            and prev_completed_shas.get(rel) == raw_diff_sha
+        ):
+            next_completed_files.add(rel)
+            next_completed_shas[rel] = raw_diff_sha
+            continue
         start_offset = 0
         pc_row = prev_pc_files.get(rel) if isinstance(prev_pc_files.get(rel), dict) else None
         if (
@@ -1290,6 +1308,8 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
             start_offset = pc_row["raw_offset"]
         elif pc_row is not None and pc_row.get("diff_sha256") == raw_diff_sha and pc_row.get("raw_offset", 0) >= len(raw_diff):
             next_completed_files.add(rel)
+            if include_dirty:
+                next_completed_shas[rel] = raw_diff_sha
             continue
 
         min_slice_budget = min(256, MAX_FILE_DIFF_BYTES) if file_entries else len(_TRUNCATION_MARKER_BYTES) + 1
@@ -1316,6 +1336,8 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
             }
         else:
             next_completed_files.add(rel)
+            if include_dirty:
+                next_completed_shas[rel] = raw_diff_sha
         file_entries.append({
             "path": rel,
             "strategy": strategy,
@@ -1345,6 +1367,7 @@ def _extract_git_workspace(ws_dir, prev_entry, *, include_dirty=False):
                 "commits_emitted": True,
                 "dirty_cursor": bool(include_dirty and last_sha == head_sha),
                 "completed_files": sorted(next_completed_files),
+                **({"completed_shas": next_completed_shas} if include_dirty and next_completed_shas else {}),
                 "files": next_pending_files,
             },
         }
@@ -1990,6 +2013,18 @@ def _validate_pruning_invariants(entry, *, prior_category=None, prior_tags=None)
         raise ValueError(
             f"cannot remove protected safety/fallback tag {dropped_protected_tags[0]!r} for {c_slug!r}"
         )
+
+    if lifecycle_action in {"PRUNE", "REPLACE", "MERGE"}:
+        norm_slug = c_slug.strip().lower() if isinstance(c_slug, str) else ""
+        if isinstance(replaced_by, str) and replaced_by.strip() and replaced_by.strip().lower() == norm_slug:
+            raise ValueError(
+                f"lifecycle_action={lifecycle_action} for {c_slug!r} cannot self-reference replaced_by={replaced_by!r}"
+            )
+        nlc = evaluation.get("no_loss_consumer") if isinstance(evaluation, dict) else None
+        if isinstance(nlc, str) and nlc.strip() and nlc.strip().lower() == norm_slug:
+            raise ValueError(
+                f"lifecycle_action={lifecycle_action} for {c_slug!r} cannot self-reference no_loss_consumer={nlc!r}"
+            )
 
     effective_categories = {c for c in (cur_norm, prior_norm) if c} | cur_tags | prev_tags
     protected_hits = sorted(effective_categories & PROTECTED_SAFETY_CATEGORIES)
@@ -2863,7 +2898,14 @@ def evaluate_skill_ablation(root, skill_id, *, queries=None, host="codex", proje
     index = read_json(root_path, reg_rel)
     mech_rel = catalog.OSS_MECHANISMS if layout.mode == "oss" else catalog.MECHANISMS
     mechanisms = read_json(root_path, mech_rel) if (root_path / mech_rel).is_file() else None
-    valid_scopes = catalog.valid_project_scopes(root_path)
+    has_branch_reg = (
+        (root_path / layout.branch_registry_path).is_file()
+        or (root_path / layout.local_branch_registry_path).is_file()
+    )
+    valid_scopes = catalog.valid_project_scopes(root_path, include_local=True) if has_branch_reg else None
+    aliases_rel = f"{layout.config_dir}/scope_aliases.json"
+    raw_aliases = read_optional_json(root_path, aliases_rel)
+    scope_aliases = raw_aliases if isinstance(raw_aliases, dict) else None
 
     canonical = index.get("canonical") or []
     target_row = next((row for row in canonical if row.get("id") == target_id), None)
@@ -2901,7 +2943,12 @@ def evaluate_skill_ablation(root, skill_id, *, queries=None, host="codex", proje
             _add_q(" ".join(desc_words))
     if isinstance(mechanisms, dict):
         for cluster in mechanisms.get("clusters", []):
-            members = set(cluster.get("canonical_owner") or []) | set(cluster.get("siblings_or_aliases") or [])
+            members = (
+                set(cluster.get("canonical_owner") or [])
+                | set(cluster.get("siblings_or_aliases") or [])
+                | set((cluster.get("distinct_mechanism") or {}).keys())
+                | set(cluster.get("demote_or_conflict") or [])
+            )
             if target_id in members:
                 for peer in sorted(members):
                     if peer != target_id:
@@ -2927,7 +2974,9 @@ def evaluate_skill_ablation(root, skill_id, *, queries=None, host="codex", proje
             host=host,
             mechanisms=mechanisms,
             valid_scopes=valid_scopes,
+            scope_aliases=scope_aliases,
             project_scope=project_scope,
+            root=root_path,
         )
         res_without = route(
             ablated_index,
@@ -2935,7 +2984,9 @@ def evaluate_skill_ablation(root, skill_id, *, queries=None, host="codex", proje
             host=host,
             mechanisms=mechanisms,
             valid_scopes=valid_scopes,
+            scope_aliases=scope_aliases,
             project_scope=project_scope,
+            root=root_path,
         )
         p_with = (res_with.get("primary") or {}).get("id")
         p_without = (res_without.get("primary") or {}).get("id")
@@ -2958,7 +3009,11 @@ def evaluate_skill_ablation(root, skill_id, *, queries=None, host="codex", proje
             })
 
     skill_rel = target_row.get("path")
-    linked_ref_count = len(target_row.get("references") or [])
+    ref_hashes = target_row.get("reference_hashes")
+    if isinstance(ref_hashes, dict):
+        linked_ref_count = len(ref_hashes)
+    else:
+        linked_ref_count = len(target_row.get("references") or [])
     if not isinstance(skill_rel, str) or not skill_rel.strip():
         return {
             "status": "MISSING_FILE",
@@ -2967,7 +3022,10 @@ def evaluate_skill_ablation(root, skill_id, *, queries=None, host="codex", proje
             "layout": layout.mode,
             "error": f"registry entry for {target_id!r} has empty skill path",
         }
-    cand_path = safe_path(root_path, skill_rel)
+    read_root = root_path
+    if skill_rel.startswith(("02_SKILL_LIBRARY/local_catalog/", "skills/local_catalog/")) and not (root_path / skill_rel).is_file():
+        read_root = resolve_library_root(root_path)
+    cand_path = safe_path(read_root, skill_rel)
     if not _check_not_link(cand_path) or not cand_path.is_file():
         return {
             "status": "MISSING_FILE",
@@ -2977,7 +3035,7 @@ def evaluate_skill_ablation(root, skill_id, *, queries=None, host="codex", proje
             "path": skill_rel,
             "error": f"skill file missing on disk: {skill_rel}",
         }
-    raw_md, _ = stable_read(root_path, skill_rel)
+    raw_md, _ = stable_read(read_root, skill_rel)
     skill_bytes = len(raw_md)
     skill_lines = len(raw_md.splitlines())
 

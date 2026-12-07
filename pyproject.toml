@@ -3,9 +3,9 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "agent-workbench"
-version = "1.4.2"
-description = "Zero-dependency Python starter harness for multi-project AI agent routing, QA funnels, and skill integrity."
+name = "arborgraft"
+version = "1.5.0"
+description = "ArborGraft — The Governed Self-Evolving Universal Agentic Project Workbench (zero-dependency Python 3.11–3.15 starter harness)."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -23,10 +23,11 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/minseane/agentic-project-workbench-unified"
-Repository = "https://github.com/minseane/agentic-project-workbench-unified"
+Homepage = "https://github.com/minseane/arborgraft"
+Repository = "https://github.com/minseane/arborgraft"
 
 [project.scripts]
+arborgraft = "workbench_core.cli:main"
 workbench-core = "workbench_core.cli:main"
 
 [tool.setuptools.packages.find]

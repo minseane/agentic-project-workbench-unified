@@ -28,7 +28,7 @@
       "ref": "main",
       "license": "MIT",
       "vendored": true,
-      "notes": "20 harness, regression, security, git, and Python skills vendored under skills/third-party/everything-claude-code/ (includes security-review; omits deep-research which requires optional mcp:firecrawl under the Zero-Orphan MCP-Skill Rule).",
+      "notes": "20 harness, optimization, regression, security, git, and Python skills vendored under skills/third-party/everything-claude-code/ (promoted benchmark-optimization-loop; pruned duplicate living-docs-governance in favor of docs-governance + docs-sync-audit; omits deep-research under the Zero-Orphan MCP-Skill Rule).",
       "commit": "4adeee6732a12d1540f49a4d50a38ce8c97f9a53"
     },
     {
@@ -48,7 +48,7 @@
       "ref": "main",
       "license": "MIT",
       "vendored": true,
-      "notes": "5 planning and review skills (autoplan, design-review, devex-review, plan-ceo-review, plan-eng-review) vendored under skills/third-party/gstack/. Optional preamble scripts use external gstack CLI if installed.",
+      "notes": "2 visual/UX review skills (design-review, devex-review) vendored under skills/third-party/gstack/. Redundant planning sub-cluster (autoplan, plan-ceo-review, plan-eng-review) moved on-demand via skills-sync to prevent PDL-5W conflict and save ~36.6k context tokens.",
       "commit": "1179ab341bd166ba74afbc1ed681b52ce8a3b716"
     },
     {
@@ -78,7 +78,7 @@
       "ref": "main",
       "license": "MIT",
       "vendored": true,
-      "notes": "2 documentation hygiene skills vendored under skills/third-party/awesome-copilot/.",
+      "notes": "1 documentation drift audit skill (docs-sync-audit) vendored under skills/third-party/awesome-copilot/ (pruned duplicate documentation-writer in favor of diataxis-writer).",
       "commit": "248b8a4c2574212218cf6b219c9d8c6eca1eefca"
     },
     {
@@ -120,6 +120,56 @@
       "vendored": true,
       "notes": "1 curated Apache-2.0 skill (cli-creator with explicit LICENSE.txt) vendored under skills/third-party/openai-skills/.",
       "commit": "49f948faa9258a0c61caceaf225e179651397431"
+    },
+    {
+      "id": "inanna-malick-agent-skills",
+      "repo": "inanna-malick/agent-skills",
+      "url": "https://github.com/inanna-malick/agent-skills",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "3 cross-linked verification & root-cause skills (proptest-praxis, mutation-challenger, root-and-branch) vendored under skills/third-party/inanna-malick-agent-skills/ with verbatim MIT LICENSE.",
+      "commit": "e148f75e91f240f6715d96e8994288c736eb4e8f"
+    },
+    {
+      "id": "jurgendn-agent-skills",
+      "repo": "jurgendn/agent-skills",
+      "url": "https://github.com/jurgendn/agent-skills",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "1 pure-MIT structural transfer skill (cross-domain-analogy-finder + calibration-set.md + skeleton-store.yaml) vendored under skills/third-party/jurgendn-agent-skills/. Upstream test-prep/ skills covered by third-party NOTICE exclusions are intentionally omitted.",
+      "commit": "8d1a8469e8426b373de2ed4d8a9b6ef2d750c7af"
+    },
+    {
+      "id": "magnus919-agent-skills",
+      "repo": "magnus919/agent-skills",
+      "url": "https://github.com/magnus919/agent-skills",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "1 pure-MIT stdlib data-cleaning skill (data-cleaning + profile_dataset.py + reconcile_dataset.py, verbatim MIT LICENSE.md) vendored under skills/third-party/magnus919-agent-skills/. Additional specialized MIT skills in the repo can be synced on demand into local_catalog/ via skills-sync.",
+      "commit": "987cb938b3872d93393bf16eee5d7400f932e3de"
+    },
+    {
+      "id": "radarist-analytic-skills",
+      "repo": "radarist/structured-analytic-skills",
+      "url": "https://github.com/radarist/structured-analytic-skills",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": true,
+      "notes": "2 pure-MIT analytical skills (quantitative-sanity-check + sanity.py; analysis-of-competing-hypotheses + ach.py) vendored under skills/third-party/radarist-analytic-skills/ with MIT LICENSE and subset THIRD-PARTY-NOTICES.md. Separately licensed (CC-BY/CC-BY-SA/OGL/IPCC) and trademark-restricted upstream skills are intentionally excluded.",
+      "commit": "d503ff5b164a6bed567a9c48214fd0517cad64dd"
+    },
+    {
+      "id": "k-dense-scientific-skills",
+      "repo": "K-Dense-AI/scientific-agent-skills",
+      "url": "https://github.com/K-Dense-AI/scientific-agent-skills",
+      "ref": "main",
+      "license": "MIT",
+      "vendored": false,
+      "notes": "Optional MIT scientific research library (177 skills including hypothesis-generation and domain science helpers). Kept unvendored by default to avoid domain bloat; sync on demand into local_catalog/ via skills-sync.",
+      "commit": "4c84072e38c381581b8217a314211d24cc20a4d3"
     },
     {
       "id": "anthropic-knowledge-work-plugins",

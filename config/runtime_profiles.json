@@ -40,8 +40,8 @@
       "subagent_model_default": "inherit"
     },
     "split_mode_on": {
-      "avoid_inherit_for_bulk": true,
       "executor_tier": "Executor tier + deterministic Python scripts (bulk file/folder scanning, routine sweeps, mechanical edits)",
+      "model_neutral": true,
       "planner_tier": "Orchestrator (planning, complex adjudication, critical QA)"
     }
   }

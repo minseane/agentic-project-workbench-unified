@@ -12,7 +12,7 @@
       "base_project_type": "research",
       "path": "presets/research.md",
       "pdp_id": "research",
-      "sha256": "72b2b6e8a8b0c41831745568d04e1345a1aef3d764c90631644d596453bbf890",
+      "sha256": "afe4d4900df69889be5d4d25da4f57ef7d4a60418c40c02ae6302f6873fb8b3a",
       "tier": "DEEP",
       "version": "1.2.0"
     },
@@ -20,9 +20,9 @@
       "base_project_type": "software-tool",
       "path": "presets/software-tool.md",
       "pdp_id": "software-tool",
-      "sha256": "78389b29af4c4e77716db370a144fa977f057637186d5e979e8b0d06d1fc1efe",
+      "sha256": "c4a27e73b4d685eab9645b7a9eb10337ed72269b40e98118ff311c1faba7780a",
       "tier": "DEEP",
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "base_project_type": "desktop-web-app",

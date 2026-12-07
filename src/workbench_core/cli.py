@@ -50,7 +50,7 @@ CATALOG_ROOT = LAYOUT.local_catalog_dir
 APPROVED_LOAD_ROOTS = (
     [f"{LAYOUT.skills_dir}/core", f"{LAYOUT.skills_dir}/third-party", CATALOG_ROOT]
     if LAYOUT.mode == "oss"
-    else [CATALOG_ROOT]
+    else [CATALOG_ROOT, f"{LAYOUT.skills_dir}/third_party"]
 )
 
 def _scope(path, directory, suffix):
@@ -98,6 +98,24 @@ def _routing_context():
 def _bind_selection(item, original):
     if LAYOUT.mode == "oss":
         stable_read(ROOT, item["path"], item["sha256"])
+        return
+    if item.get("partition") == "third-party":
+        from .loader import _core_third_party_reference_hashes
+        rel_path = relative(item["path"])
+        parts = rel_path.parts
+        if (
+            len(parts) != 5
+            or parts[0] != "02_SKILL_LIBRARY"
+            or parts[1] != "third_party"
+            or parts[3] != item["id"]
+            or parts[4] != "SKILL.md"
+        ):
+            raise ValueError(f"selection path is not a canonical third-party skill: {item['id']}")
+        tp_hashes = _core_third_party_reference_hashes(ROOT)
+        manifest_sha = tp_hashes.get(rel_path.as_posix())
+        if not manifest_sha or manifest_sha != str(item["sha256"]).lower():
+            raise ValueError(f"selection path/hash differs from third-party manifest: {item['id']}")
+        stable_read(ROOT, rel_path.as_posix(), manifest_sha)
         return
     rel = relative(item["path"]).relative_to(CATALOG_ROOT).as_posix()
     expected = f"{item['partition']}/skills/{item['id']}/SKILL.md"

@@ -27,7 +27,7 @@
    - Đóng gói từ tag sạch để tự động loại bỏ `.git`, `workspaces/` và `*.local.json`:
      ```bash
      git tag -a vX.Y.Z -m "Release vX.Y.Z"
-     git archive --format=zip --prefix=agentic-project-workbench-unified-vX.Y.Z/ -o agentic-project-workbench-unified-vX.Y.Z.zip vX.Y.Z
+     git archive --format=zip --prefix=arborgraft-vX.Y.Z/ -o arborgraft-vX.Y.Z.zip vX.Y.Z
      ```
    - Tính mã băm SHA-256 của tệp `.zip` và đính kèm cùng Release Notes dạng `BEFORE -> AFTER` trên GitHub Release.
 
@@ -36,7 +36,7 @@
 ## 3. Quy Trình Trao Đổi 2 Chiều (`main <-> Người Dùng`)
 
 ### Chiều Xuôi: Chủ Repo (`main`) -> Người Dùng (Kiểm Tra Bản Mới & Nâng Cấp An Toàn)
-- **Kiểm tra phiên bản mới chủ động (`0` gọi mạng ngầm):** Người dùng hoặc trợ lý AI chạy `python -B wb.py --json doctor --check-update` (hoặc hỏi *"Kiểm tra bản cập nhật APWU"*). Lệnh tự nhận diện máy đang dùng `git_clone` hay `zip_extract`, báo bản mới từ GitHub Releases và hướng dẫn từng bước — **không** tự ý ghi đè dữ liệu.
+- **Kiểm tra phiên bản mới chủ động (`0` gọi mạng ngầm):** Người dùng hoặc trợ lý AI chạy `python -B wb.py --json doctor --check-update` (hoặc hỏi *"Kiểm tra bản cập nhật ArborGraft"*). Lệnh tự nhận diện máy đang dùng `git_clone` hay `zip_extract`, báo bản mới từ GitHub Releases và hướng dẫn từng bước — **không** tự ý ghi đè dữ liệu.
 - **Cách A — Đang dùng `git clone`:** Chạy `git checkout main && git pull --ff-only origin main` (tránh pull nhầm khi đang ở nhánh phụ; `workspaces/`, `config/*.local.json`, `config/private_leak_rules.json` và `skills/local_catalog/` vẫn nguyên vẹn), sau đó chạy `doctor` và `verify-core --portable`.
 - **Cách B — Tải bản Release `.zip` (không dùng Git):** Kiểm tra `.sha256`, giải nén bản mới sang một **thư mục mới cùng cấp** (không giải nén đè lên thư mục cũ), chỉ sao chép `workspaces/`, `config/*.local.json`, `config/private_leak_rules.json` (nếu có) và `skills/local_catalog/` từ thư mục cũ sang (hợp nhất thêm `config/project_registry.json` nếu từng bật `--track-registry`), đối chiếu xanh `python -B wb.py --json doctor` + `verify-core --portable` rồi mới lưu trữ thư mục cũ.
 - **Xem trước thay đổi Preset (`2-Way Update Preview`):** Nếu dự án có ghim `_project/pdp.json`, đối chiếu `pdp_sha256` với `presets/presets_manifest.json` để xem diff trước khi cập nhật, bảo toàn phần tùy chỉnh cục bộ (`local_overlay_paths`).
