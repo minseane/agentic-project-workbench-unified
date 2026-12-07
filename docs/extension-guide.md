@@ -6,6 +6,7 @@
 - Declare the new runtime under `config/runtime_profiles.json` (`executable_nt`, `executable_posix`, `timeout`, `paid_external_cli`).
 - Add a `Host` subclass in `src/workbench_core/host.py` with verified/declared capabilities and compliance level (`ADAPTER_BACKED`, `INSTRUCTION_BACKED`, etc.).
 - Register its CLI subprocess wrapper cleanly in `src/workbench_core/runtimes.py` using `_resolve_external_executable()` and `_safe_runtime_environment()`.
+- For optional host-native workflows, hooks, or subagent mappings without adding core dependencies, document an additive adapter guide under `docs/adapters/` (see [docs/adapters/antigravity.md](adapters/antigravity.md)).
 
 ## 2. Add a Project Factory Template
 - Add `templates/<project-type>/PROJECT.json` following `templates/project-manifest.schema.json` (`schema_version: 1`, required `directories` and `files`).

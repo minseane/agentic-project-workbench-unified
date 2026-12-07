@@ -12,9 +12,9 @@
       "base_project_type": "research",
       "path": "presets/research.md",
       "pdp_id": "research",
-      "sha256": "55f3eb51ba5b27f7bf04f8be7c50dc92b160052587d614101993fe4da476314b",
+      "sha256": "72b2b6e8a8b0c41831745568d04e1345a1aef3d764c90631644d596453bbf890",
       "tier": "DEEP",
-      "version": "1.1.0"
+      "version": "1.2.0"
     },
     {
       "base_project_type": "software-tool",
