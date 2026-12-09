@@ -28,7 +28,7 @@
 ```bash
 $ python -B wb.py --json verify-core --portable
 # Example output:
-{ "status": "PASS", "mode": "portable", "stages": {
+{ "status": "PASS", "mode": "portable", "verification_scope": "FULL", "tests_skipped": false, "stages": {
     "lint":     { "status": "PASS", "errors": [] },
     "validate": { "status": "PASS", "v01_canonical": 89 },
     "doctor":   { "status": "PASS", "catalog_mode": "OSS_STARTER_SKILLS" },
@@ -81,7 +81,7 @@ Every project scales smoothly across `Quick`, `Fast`, and `Full` lanes using ort
 - **📡 Opt-Out Living Evolution Radar (`evolution-*`) & Controlled Self-Pruning**
   Zero daemons and zero background network calls. Tracks Git (`<last_sha>..HEAD`, `--include-dirty`) and non-Git (`capsule_sha256`) deltas with lossless raw-byte `PARTIAL_CURSOR` continuation (`8 KiB/file`, `32 KiB/workspace`), multi-source provenance merge, 4-axis No-Loss Self-Pruning safety guards, and bounded `DECISION_LEDGER.md <= 150` lines ([docs/evolution-radar.md](docs/evolution-radar.md)).
 - **🔒 Dual Group `D` Cloud Gate, `nlm` Research & Web-AI Bridge**
-  Probes local utilities first (`rg`, `uv`, `pandoc`, `ffmpeg`, `yt-dlp`, optional `graphify` offline) and locks any external cloud upload — Opt-in `nlm` or browser Web-AI packs (`pack-context` / `ingest-return`) — behind Dual Group `D` consent and `UNTRUSTED_EXTERNAL_RETURN` quarantine.
+  Probes local utilities first (`rg`, `uv`, `ruff`, `ast-grep`, `pandoc`, `ffmpeg`, `yt-dlp`, optional `graphify` offline) and locks any external cloud upload — Opt-in `nlm` or browser Web-AI packs (`pack-context` / `ingest-return`) — behind Dual Group `D` consent and `UNTRUSTED_EXTERNAL_RETURN` quarantine.
 
 ---
 
@@ -149,9 +149,9 @@ workspaces/invoice-cli/
 
 | Command | Purpose |
 | :--- | :--- |
-| `python -B wb.py --json verify-core --portable` | Runs full deterministic gate (`lint -> validate -> doctor -> unittest`) |
+| `python -B wb.py --json verify-core --portable [--test-pattern <glob>]` | Runs deterministic gate (`lint -> validate -> doctor -> unittest`); emits `verification_scope` (`FULL` required for release/export certification; `--test-pattern` marks `TARGETED_SUBSET`) |
 | `python -B wb.py --json doctor [--check-update] [--check-workspaces]` | Checks Python, host, lint, workspace hygiene, and opt-in release updates (`0` tokens) |
-| `python -B wb.py --json sync-capabilities --dry-run --include-utilities` | Previews detected AI CLIs and local utilities (`rg`, `uv`, `pandoc`, `ffmpeg`, `yt-dlp`, `nlm`, `graphify`) |
+| `python -B wb.py --json sync-capabilities --dry-run --include-utilities` | Previews detected AI CLIs and local utilities (`rg`, `uv`, `ruff`, `ast-grep`, `pandoc`, `ffmpeg`, `yt-dlp`, `nlm`, `graphify`) |
 | `python -B wb.py --json route "<english keywords>"` | Finds matching OSS skills locally using BM25, negation awareness & tie-break clusters |
 | `python -B wb.py --json load <skill_id> --job <JOB.json>` | Loads SHA-256 verified skill + reference files within `JOB` scope |
 | `python -B wb.py --json skill-ablation <skill_id>` | Audits routing uniqueness, overlap ties, and token footprint deterministically (`0` writes) |

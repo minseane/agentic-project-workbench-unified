@@ -282,6 +282,10 @@ def _add_project_commands(commands):
     reopen_cmd.add_argument("--freeze-deliverable", action="append", default=[])
     reopen_cmd.add_argument("--close", action="store_true", help="Close active W5 subloop while keeping deliverables frozen")
     reopen_cmd.add_argument("--abort", action="store_true", help="Explicitly abort an unfinished full_v2_upgrade subloop")
+    reopen_cmd.add_argument(
+        "--verify-receipt",
+        help="Optional verify-core JSON receipt path validated fail-closed as FULL when closing",
+    )
     _require_write_args(reopen_cmd)
 
     task = commands.add_parser("task").add_subparsers(dest="action", required=True)
@@ -433,6 +437,10 @@ def parser():
     verify_core_cmd.add_argument("--base-ref", help="Optional git base ref for L07 diff check")
     verify_core_cmd.add_argument("--allow-locked-job", action="store_true")
     verify_core_cmd.add_argument("--skip-tests", action="store_true")
+    verify_core_cmd.add_argument(
+        "--test-pattern",
+        help="Optional unittest discovery glob (e.g. 'test_cli.py'); marks verification_scope=TARGETED_SUBSET (not valid for release/export certification)",
+    )
     lint_cmd = commands.add_parser("lint")
     lint_cmd.add_argument("--portable", action="store_true")
     lint_cmd.add_argument("--check-bridges", action="store_true")
@@ -442,7 +450,7 @@ def parser():
     sync_cmd = commands.add_parser("sync-capabilities")
     sync_cmd.add_argument("--dry-run", action="store_true")
     sync_cmd.add_argument("--include-utilities", action="store_true",
-                          help="Also probe optional Non-AI domain_utility CLIs (e.g., nlm, pandoc, rg)")
+                          help="Also probe optional Non-AI domain_utility CLIs (e.g., nlm, pandoc, rg, ruff, ast-grep)")
     sync_cmd.add_argument("--job")
     sync_cmd.add_argument("--gate")
     skills_sync_cmd = commands.add_parser("skills-sync")
@@ -935,9 +943,12 @@ def _project_dispatch(args):
                 return branch_factory.close_w5_subloop(
                     project_id,
                     abort=args.abort,
+                    verify_receipt=args.verify_receipt,
                     authorize=authorize_reopen,
                     authorize_read=branch_read,
                 )
+            if args.verify_receipt:
+                raise ValueError("--verify-receipt is only valid with --close")
             return branch_factory.open_w5_subloop(
                 project_id,
                 mode=args.mode,
@@ -1272,6 +1283,7 @@ def dispatch(args):
             allow_locked_job=args.allow_locked_job,
             skip_tests=args.skip_tests,
             base_ref=args.base_ref,
+            test_pattern=args.test_pattern,
         )
         return report, 0 if report["status"] == "PASS" else 3
     if command == "lint":

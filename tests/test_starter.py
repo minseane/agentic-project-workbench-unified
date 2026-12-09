@@ -494,11 +494,45 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
             self.assertIsNone(ledger.SENSITIVE.search("password policy and bearer token guide"))
             self.assertIsNotNone(ledger.SENSITIVE.search("api_key=synthetic-secret"))
 
-            # M01 + M13: verify-core surfaces checks & qa_evidence_status, fails on 0 tests
-            vc = verify_core(oss, portable=True, test_runner=lambda *_a, **_kw: {"status": "PASS", "tests_ran": 1})
+            # M01 + M13 + v1.5.1: verify-core calls lint() once, emits verification_scope, fails on 0 tests & rejects non-FULL
+            with patch("workbench_core.doctor.lint", wraps=doctor.lint) as oss_lint_spy:
+                vc = verify_core(oss, portable=True, test_runner=lambda *_a, **_kw: {"status": "PASS", "tests_ran": 1})
+                self.assertEqual(oss_lint_spy.call_count, 1)
             self.assertEqual(vc["status"], "PASS")
+            self.assertEqual(vc["verification_scope"], "FULL")
+            self.assertIs(vc["tests_skipped"], False)
+            self.assertEqual(vc["skipped_stages"], [])
             self.assertEqual(vc["stages"]["doctor"]["qa_evidence_status"], "PLANNED_FROM_EXECUTABLE_PRESENCE")
             self.assertIn("L07_LOCKED_SURFACE_GUARD", vc["stages"]["lint"]["skipped_checks"])
+            self.assertIs(doctor.require_full_verification(vc), vc)
+            vc_skip = verify_core(oss, portable=True, skip_tests=True)
+            self.assertEqual(vc_skip["verification_scope"], "PARTIAL_SKIP_TESTS")
+            self.assertIs(vc_skip["tests_skipped"], True)
+            self.assertEqual(vc_skip["skipped_stages"], ["unittest"])
+            with self.assertRaises(ValueError):
+                doctor.require_full_verification(vc_skip)
+            vc_sub = verify_core(
+                oss, portable=True, test_pattern="test_starter.py",
+                test_runner=lambda *_a, **_kw: {"status": "PASS", "tests_ran": 1},
+            )
+            self.assertEqual(vc_sub["verification_scope"], "TARGETED_SUBSET")
+            self.assertEqual(vc_sub["test_pattern"], "test_starter.py")
+            with self.assertRaises(ValueError):
+                doctor.require_full_verification(vc_sub)
+            with self.assertRaises(ValueError):
+                verify_core(oss, portable=True, skip_tests=True, test_pattern="test_starter.py")
+            spoof_nested = dict(
+                vc,
+                stages=dict(vc["stages"], unittest={"status": "PASS", "tests_ran": 1, "test_pattern": "test_starter.py"}),
+            )
+            with self.assertRaises(ValueError):
+                doctor.require_full_verification(spoof_nested)
+            spoof_rc = dict(
+                vc,
+                stages=dict(vc["stages"], unittest={"status": "PASS", "returncode": 1, "tests_ran": 1}),
+            )
+            with self.assertRaises(ValueError):
+                doctor.require_full_verification(spoof_rc)
             with patch.object(doctor.subprocess, "run") as mrun:
                 mrun.return_value = subprocess.CompletedProcess([], 0, "", "Ran 0 tests in 0.000s\n\nOK")
                 self.assertEqual(doctor._default_test_runner(oss)["status"], "FAIL")

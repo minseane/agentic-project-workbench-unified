@@ -7,13 +7,18 @@ Run before every commit or PR:
 ```bash
 python -B wb.py --json verify-core --portable
 ```
-Executes in fail-fast order: `lint (L01–L08)` -> `validate` (skill SHA-256 & license checks) -> `doctor` -> `unittest`.
+Executes in fail-fast order: `lint (L01–L08)` -> `validate` (skill SHA-256 & license checks) -> `doctor` (reusing the precomputed lint report so `lint()` runs once) -> `unittest`.
+
+- **Explicit `verification_scope` & Fail-Closed Consumers:** `verify-core` emits top-level `verification_scope` (`FULL | TARGETED_SUBSET | PARTIAL_SKIP_TESTS`), `tests_skipped`, and `skipped_stages`. Use `--test-pattern <glob>` (e.g., `--test-pattern test_starter.py`) for fast localized re-checks (`TARGETED_SUBSET`), or `--skip-tests` (`PARTIAL_SKIP_TESTS`) for dry structural checks. Release and export gates (`require_full_verification` / `projects.validate_full_verification_receipt` / public starter export `--verify`) strictly fail closed unless `status == "PASS"`, `verification_scope == "FULL"`, `tests_skipped is False`, and `skipped_stages == []`.
 
 ## Tier 1 — Fast Surface Sweep (Read-Only)
 When changes span multiple modules, docs, or skills, run a lightweight read-only sweep over changed files to catch edge cases, missing assertions, or doc drift.
 
 ## Tier 2 — Blind Deep Review (Compact Context)
 Send only the exact diff/target files (without builder rationale) to an independent model/CLI (`codex` or `claude-code` in read-only mode) or a fresh-context blind subagent if external CLIs are unavailable or out of quota.
+
+- **Adaptive Scope- & Risk-Based QA:** After localized fixes, re-verify the fixed seam and affected downstream consumers (`--test-pattern` + targeted review) and preserve valid prior receipts for untouched scopes; reserve full Tier 0/1/2 matrices for wide blast-radius / `R3` changes or final release sign-off. Adjudicate every finding (including `P2`) by real impact, risk, and fix cost rather than auto-labeling `P2` as optional polish, and stop once acceptance evidence is solid.
+- **Optional 3-Tier External AI Advisory Loop:** Pair Tier A (`pack-context`/`ingest-return` behind Dual Group `D`), Tier B (read-only Filesystem/GitHub MCP), or Tier C (live verification & critique bridge such as Desktop Commander on an external Web/Desktop AI — never inside the primary IDE Orchestrator). Default role is research, verification, and critique; user-authorized creation of standalone reports, research dossiers, checkpoints, and handoffs inside approved research/staging/handoff paths or Basic Memory is permitted, while **concurrent writes to production code/data alongside the primary Orchestrator are strictly forbidden**. Disclose honestly that path allowlists such as `allowedDirectories` are **advisory guardrails, not an OS-kernel sandbox**.
 
 - `OpenCodeCLIAdapter` intentionally refuses `write=False` read-only execution because its CLI cannot enforce a read-only sandbox flag; use `codex` or `claude-code` for read-only CLI runs.
 - Tracked `config/runtime_profiles.json` ships neutral defaults (`forbidden_opaque_aliases: []`, `model_effort_caps: {}`) and supports `xhigh` effort when supported; team-specific alias bans or model-effort caps live cleanly in git-ignored `config/runtime_profiles.local.json`.

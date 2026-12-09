@@ -36,6 +36,67 @@ _GITHUB_REPO_SEGMENT_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 _LEGACY_SAME_OWNER_SLUGS = {
     "minseane/arborgraft": "minseane/agentic-project-workbench-unified",
 }
+VERIFICATION_SCOPES = frozenset({"FULL", "TARGETED_SUBSET", "PARTIAL_SKIP_TESTS"})
+_UNSAFE_TEST_PATTERN_CHARS = frozenset("/\\\x00\r\n")
+
+
+def _validate_test_pattern(test_pattern):
+    if test_pattern is None:
+        return None
+    if not isinstance(test_pattern, str) or not test_pattern.strip() or test_pattern != test_pattern.strip():
+        raise ValueError("test_pattern must be a non-empty filename glob without surrounding whitespace")
+    if (
+        any(ch in _UNSAFE_TEST_PATTERN_CHARS for ch in test_pattern)
+        or ".." in test_pattern
+        or test_pattern.startswith("-")
+    ):
+        raise ValueError(f"invalid test_pattern {test_pattern!r}: must be a safe filename glob (e.g. 'test_cli.py')")
+    return test_pattern
+
+
+def require_full_verification(report, *, context="release/export gate"):
+    """Fail closed unless a verify_core() report proved a FULL PASS with zero skipped stages."""
+    if not isinstance(report, dict):
+        raise ValueError(f"{context} requires a verify_core report dict")
+    if report.get("status") != "PASS" or report.get("failed_stage") is not None:
+        raise ValueError(
+            f"{context} requires verify_core status=='PASS' with failed_stage=None, "
+            f"got status={report.get('status')!r}, failed_stage={report.get('failed_stage')!r}"
+        )
+    scope = report.get("verification_scope")
+    if scope != "FULL":
+        raise ValueError(
+            f"{context} requires verification_scope=='FULL', got {scope!r} "
+            "(partial/targeted verify-core runs cannot certify release or export)"
+        )
+    if report.get("tests_skipped") is not False:
+        raise ValueError(f"{context} requires tests_skipped is False, got {report.get('tests_skipped')!r}")
+    if report.get("test_pattern") is not None:
+        raise ValueError(f"{context} forbids test_pattern on FULL verification, got {report.get('test_pattern')!r}")
+    if report.get("partial_verification_warning") is not None:
+        raise ValueError(f"{context} forbids partial_verification_warning on FULL verification")
+    skipped = report.get("skipped_stages")
+    if not isinstance(skipped, list) or skipped:
+        raise ValueError(f"{context} requires empty skipped_stages, got {skipped!r}")
+    stages = report.get("stages")
+    if not isinstance(stages, dict):
+        raise ValueError(f"{context} requires stages dict in verify_core report")
+    for stage_name in ("lint", "validate", "doctor", "unittest"):
+        stage_obj = stages.get(stage_name)
+        if not isinstance(stage_obj, dict) or stage_obj.get("status") != "PASS":
+            raise ValueError(f"{context} requires stages.{stage_name}.status=='PASS'")
+    if stages["unittest"].get("test_pattern") is not None:
+        raise ValueError(
+            f"{context} forbids stages.unittest.test_pattern on FULL verification, "
+            f"got {stages['unittest'].get('test_pattern')!r}"
+        )
+    unit_rc = stages["unittest"].get("returncode")
+    if unit_rc is not None and (isinstance(unit_rc, bool) or unit_rc != 0):
+        raise ValueError(f"{context} requires stages.unittest.returncode == 0, got {unit_rc!r}")
+    tests_ran = stages["unittest"].get("tests_ran")
+    if isinstance(tests_ran, bool) or not isinstance(tests_ran, int) or tests_ran <= 0:
+        raise ValueError(f"{context} requires positive stages.unittest.tests_ran, got {tests_ran!r}")
+    return report
 
 
 class _SafeGitHubApiRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -512,6 +573,7 @@ def run_doctor(
     check_update=False,
     update_fetch_fn=None,
     check_workspaces=False,
+    _precomputed_lint=None,
 ):
     """Report OS, catalog mode, local overrides, ADE CLIs, lint status, and QA fallback chain."""
     if portable is None:
@@ -553,7 +615,17 @@ def run_doctor(
     }
     local_overrides["project_registry"] = (root_path / local_branch_rel).is_file()
 
-    lint_report = lint(root_path, portable=portable)
+    if _precomputed_lint is not None:
+        if (
+            not isinstance(_precomputed_lint, dict)
+            or not {"status", "elapsed_ms", "errors", "warnings"} <= set(_precomputed_lint)
+            or not isinstance(_precomputed_lint.get("errors"), list)
+            or not isinstance(_precomputed_lint.get("warnings"), list)
+        ):
+            raise ValueError("invalid _precomputed_lint report")
+        lint_report = _precomputed_lint
+    else:
+        lint_report = lint(root_path, portable=portable)
     include_local = not portable
     profiles = load_runtime_profiles(root_path, include_local=include_local).get("runtimes", {})
     exe_key = "executable_nt" if target_os == "nt" else "executable_posix"
@@ -598,8 +670,8 @@ def run_doctor(
         "lint": {
             "status": lint_report["status"],
             "elapsed_ms": lint_report["elapsed_ms"],
-            "errors": lint_report["errors"],
-            "warnings": lint_report["warnings"],
+            "errors": list(lint_report["errors"]),
+            "warnings": list(lint_report["warnings"]),
         },
         "ade_clis": ade_clis,
         "qa_fallback": qa_fallback,
@@ -611,15 +683,19 @@ def run_doctor(
     return report
 
 
-def _default_test_runner(root_path, *, portable=False):
+def _default_test_runner(root_path, *, portable=False, test_pattern=None):
+    validated_pattern = _validate_test_pattern(test_pattern)
     layout = detect_layout(root_path)
     env = dict(os.environ)
     env["PYTHONPATH"] = str(root_path / layout.src_dir)
     if portable:
         env["WORKBENCH_PORTABLE_CI"] = "1"
+    cmd = [sys.executable, "-B", "-m", "unittest", "discover", "-s", layout.tests_dir]
+    if validated_pattern is not None:
+        cmd.extend(["-p", validated_pattern])
     try:
         proc = subprocess.run(
-            [sys.executable, "-B", "-m", "unittest", "discover", "-s", layout.tests_dir],
+            cmd,
             cwd=root_path,
             shell=False,
             env=env,
@@ -632,13 +708,16 @@ def _default_test_runner(root_path, *, portable=False):
             check=False,
         )
     except subprocess.TimeoutExpired:
-        return {
+        res = {
             "status": "FAIL",
             "returncode": None,
             "tests_ran": 0,
             "elapsed": None,
             "failure_tail": "unittest timed out after 180s",
         }
+        if validated_pattern is not None:
+            res["test_pattern"] = validated_pattern
+        return res
     combined = f"{proc.stdout or ''}\n{proc.stderr or ''}".strip()
     summary_match = _UNITTEST_SUMMARY_RE.search(combined)
     ran = int(summary_match.group(1)) if summary_match else None
@@ -650,30 +729,64 @@ def _default_test_runner(root_path, *, portable=False):
         tail = "\n".join(combined.splitlines()[-8:])
     else:
         tail = ""
-    return {
+    res = {
         "status": "PASS" if ok else "FAIL",
         "returncode": proc.returncode,
         "tests_ran": ran,
         "elapsed": elapsed,
         "failure_tail": tail,
     }
+    if validated_pattern is not None:
+        res["test_pattern"] = validated_pattern
+    return res
 
 
 def verify_core(root, *, portable=False, check_bridges=False, check_diff=False,
-                allow_locked_job=False, skip_tests=False, test_runner=None, base_ref=None):
+                allow_locked_job=False, skip_tests=False, test_runner=None,
+                base_ref=None, test_pattern=None):
     """Unified fail-fast verification gate: lint -> validate (V0.1 & V0.2) -> doctor -> unittest."""
     started = time.perf_counter()
+    validated_pattern = _validate_test_pattern(test_pattern)
+    if skip_tests and validated_pattern is not None:
+        raise ValueError("--skip-tests cannot be combined with --test-pattern")
     root_path = Path(root).resolve(strict=True)
     stages = {}
+    if skip_tests:
+        verification_scope = "PARTIAL_SKIP_TESTS"
+    elif validated_pattern is not None:
+        verification_scope = "TARGETED_SUBSET"
+    else:
+        verification_scope = "FULL"
 
     def finish(status, failed_stage=None):
-        return {
+        skipped_stages = [
+            stage_name
+            for stage_name, stage_data in stages.items()
+            if isinstance(stage_data, dict) and stage_data.get("status") == "SKIP"
+        ]
+        payload = {
             "status": status,
             "mode": "portable" if portable else "full",
+            "verification_scope": verification_scope,
+            "tests_skipped": bool(skip_tests),
+            "skipped_stages": skipped_stages,
             "elapsed_ms": round((time.perf_counter() - started) * 1000, 2),
             "failed_stage": failed_stage,
             "stages": stages,
         }
+        if validated_pattern is not None:
+            payload["test_pattern"] = validated_pattern
+        if verification_scope == "PARTIAL_SKIP_TESTS":
+            payload["partial_verification_warning"] = (
+                "Partial verification (PARTIAL_SKIP_TESTS): unittest stage was skipped; "
+                "do not use for release or export certification."
+            )
+        elif verification_scope == "TARGETED_SUBSET":
+            payload["partial_verification_warning"] = (
+                f"Partial verification (TARGETED_SUBSET: {validated_pattern!r}): only matching tests ran; "
+                "run full verify-core without --test-pattern before release or export certification."
+            )
+        return payload
 
     lint_report = lint(
         root_path,
@@ -688,8 +801,8 @@ def verify_core(root, *, portable=False, check_bridges=False, check_diff=False,
         "elapsed_ms": lint_report["elapsed_ms"],
         "checks": {item["id"]: item["status"] for item in lint_report["checks"]},
         "skipped_checks": [item["id"] for item in lint_report["checks"] if item["status"] == "SKIP"],
-        "errors": lint_report["errors"],
-        "warnings": lint_report["warnings"],
+        "errors": list(lint_report["errors"]),
+        "warnings": list(lint_report["warnings"]),
     }
     if lint_report["status"] != "PASS":
         return finish("FAIL", "lint")
@@ -719,7 +832,7 @@ def verify_core(root, *, portable=False, check_bridges=False, check_diff=False,
         stages["validate"] = {"status": "FAIL", "error": str(exc)}
         return finish("FAIL", "validate")
 
-    doc_report = run_doctor(root_path, portable=portable)
+    doc_report = run_doctor(root_path, portable=portable, _precomputed_lint=lint_report)
     stages["doctor"] = {
         "status": doc_report["status"],
         "catalog_mode": doc_report["catalog_mode"],
@@ -737,8 +850,11 @@ def verify_core(root, *, portable=False, check_bridges=False, check_diff=False,
         return finish("PASS")
 
     runner = test_runner or _default_test_runner
-    test_res = runner(root_path, portable=portable)
+    if runner is _default_test_runner or validated_pattern is not None:
+        test_res = runner(root_path, portable=portable, test_pattern=validated_pattern)
+    else:
+        test_res = runner(root_path, portable=portable)
     stages["unittest"] = test_res
-    if test_res.get("status") != "PASS":
+    if not isinstance(test_res, dict) or test_res.get("status") != "PASS":
         return finish("FAIL", "unittest")
     return finish("PASS")

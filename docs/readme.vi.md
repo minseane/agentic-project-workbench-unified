@@ -28,7 +28,7 @@
 ```bash
 $ python -B wb.py --json verify-core --portable
 # Ví dụ kết quả:
-{ "status": "PASS", "mode": "portable", "stages": {
+{ "status": "PASS", "mode": "portable", "verification_scope": "FULL", "tests_skipped": false, "stages": {
     "lint":     { "status": "PASS", "errors": [] },
     "validate": { "status": "PASS", "v01_canonical": 89 },
     "doctor":   { "status": "PASS", "catalog_mode": "OSS_STARTER_SKILLS" },
@@ -81,7 +81,7 @@ Mỗi dự án tự co giãn theo 3 làn `Quick`, `Fast`, `Full` với ma trận
 - **📡 Living Evolution Radar Tùy Chọn (`evolution-*`) & Tự Tinh Gọn Có Kiểm Soát**
   Không daemon, không gọi mạng ngầm. Theo dõi thay đổi Git (`<last_sha>..HEAD`, `--include-dirty`) và thư mục ZIP (`capsule_sha256`) có con trỏ đọc tiếp không mất dữ liệu `PARTIAL_CURSOR` (`8 KiB/file`, `32 KiB/workspace`), gộp nguồn đa xuất xứ, lan can tự tinh gọn 4 trục No-Loss và tự động gọn sổ `DECISION_LEDGER.md <= 150` dòng ([evolution-radar.md](evolution-radar.md)).
 - **🔒 Khóa Kép Cloud Group `D`, `nlm` & Cầu Nối Web-AI**
-  Dò tiện ích cục bộ trước (`rg`, `uv`, `pandoc`, `ffmpeg`, `yt-dlp`, tùy chọn `graphify` offline) và khóa mọi thao tác tải dữ liệu lên cloud — như `nlm` hoặc gói Web-AI (`pack-context` / `ingest-return`) — sau Khóa kép Group `D` và cách ly `UNTRUSTED_EXTERNAL_RETURN`.
+  Dò tiện ích cục bộ trước (`rg`, `uv`, `ruff`, `ast-grep`, `pandoc`, `ffmpeg`, `yt-dlp`, tùy chọn `graphify` offline) và khóa mọi thao tác tải dữ liệu lên cloud — như `nlm` hoặc gói Web-AI (`pack-context` / `ingest-return`) — sau Khóa kép Group `D` và cách ly `UNTRUSTED_EXTERNAL_RETURN`.
 
 ---
 
@@ -149,9 +149,9 @@ workspaces/invoice-cli/
 
 | Lệnh | Tác Dụng |
 | :--- | :--- |
-| `python -B wb.py --json verify-core --portable` | Chạy trọn bộ kiểm chứng di động (`lint -> validate -> doctor -> unittest`) |
+| `python -B wb.py --json verify-core --portable [--test-pattern <glob>]` | Chạy cổng kiểm chứng (`lint -> validate -> doctor -> unittest`), báo `verification_scope` (`FULL` bắt buộc khi chứng nhận release/export; `--test-pattern` đánh dấu `TARGETED_SUBSET`) |
 | `python -B wb.py --json doctor [--check-update] [--check-workspaces]` | Kiểm tra Python, AI IDE, lint, vệ sinh workspace và kiểm bản phát hành mới (`0` token) |
-| `python -B wb.py --json sync-capabilities --dry-run --include-utilities` | Xem trước AI CLI và tiện ích cục bộ (`rg`, `uv`, `pandoc`, `ffmpeg`, `yt-dlp`, `nlm`, `graphify`) |
+| `python -B wb.py --json sync-capabilities --dry-run --include-utilities` | Xem trước AI CLI và tiện ích cục bộ (`rg`, `uv`, `ruff`, `ast-grep`, `pandoc`, `ffmpeg`, `yt-dlp`, `nlm`, `graphify`) |
 | `python -B wb.py --json route "<từ khóa tiếng Anh>"` | Tìm skill phù hợp cục bộ bằng BM25 hiểu phủ định & cụm phân xử hòa điểm |
 | `python -B wb.py --json load <skill_id> --job <JOB.json>` | Nạp skill đã kiểm băm SHA-256 cùng tài liệu tham chiếu trong phạm vi `JOB` |
 | `python -B wb.py --json skill-ablation <skill_id>` | Kiểm tra giá trị định tuyến riêng, mức trùng lắp và chi phí token (`0` ghi đĩa) |

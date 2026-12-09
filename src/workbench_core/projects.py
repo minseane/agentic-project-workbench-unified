@@ -539,6 +539,13 @@ def _atomic_replace_bytes(target_path: Path, data: bytes):
         raise
 
 
+def validate_full_verification_receipt(report, *, context="project release/gate"):
+    """Fail closed unless a verify-core report proves verification_scope == 'FULL' with zero skipped stages."""
+    from .doctor import require_full_verification
+
+    return require_full_verification(report, context=context)
+
+
 def bootstrap_job_contract(layout, manifest: "ProjectManifest", job_rel: str, *, pdp_id=None):
     """Build the initial branch-scoped JOB contract created after Gate 1 approval."""
     branch_dir = f"{layout.projects_dir}/{manifest.project_id}"
@@ -586,7 +593,7 @@ def bootstrap_job_contract(layout, manifest: "ProjectManifest", job_rel: str, *,
         "acceptance_criteria": [
             "Project manifest and lifecycle chain validate cleanly.",
             "Generated branch docs and registers resolve without drift.",
-            "Core or starter verify-core gate passes.",
+            "Core or starter verify-core gate passes with verification_scope == 'FULL' (tests_skipped == false).",
         ],
         "required_capabilities": [],
         "approval_gates": {
@@ -1555,17 +1562,21 @@ class ProjectFactory:
         project_id,
         *,
         abort=False,
+        verify_receipt=None,
         authorize=_no_authorization_required,
         authorize_read=None,
     ):
         """Close an active W5 subloop while keeping frozen_deliverables permanently immutable."""
         slug(project_id)
+        if abort and verify_receipt is not None:
+            raise ValueError("--verify-receipt cannot be combined with --abort")
         prefix = f"{self.projects_dir}/{project_id}"
         lifecycle_lock = f"{prefix}/{LIFECYCLE_LOCK}"
         sub_rel = f"{prefix}/{W5_SUBLOOP_REL}"
         lock_rel = f"{prefix}/{W5_SUBLOOP_LOCK}"
         for path in (lifecycle_lock, sub_rel, sub_rel + ".tmp", lock_rel):
             authorize(path)
+        reader = authorize_read or self.authorize_read
         confined(self.root, f"{prefix}/state").mkdir(parents=True, exist_ok=True)
         with workspace_lock(self.root, lifecycle_lock, authorize), \
                 workspace_lock(self.root, lock_rel, authorize) as lock_token:
@@ -1573,6 +1584,30 @@ class ProjectFactory:
             existing = self.read_w5_subloop(project_id)
             if existing is None:
                 raise ValueError("no W5 subloop record exists to close")
+            if verify_receipt is not None:
+                norm_receipt = relative(verify_receipt).as_posix()
+                projects_ci = os.name == "nt"
+                in_projects = (
+                    norm_receipt.casefold() == self.projects_dir.casefold()
+                    or norm_receipt.casefold().startswith(self.projects_dir.casefold() + "/")
+                    if projects_ci
+                    else norm_receipt == self.projects_dir or norm_receipt.startswith(self.projects_dir + "/")
+                )
+                in_branch = (
+                    norm_receipt.casefold().startswith(prefix.casefold() + "/")
+                    if projects_ci
+                    else norm_receipt.startswith(prefix + "/")
+                )
+                if in_projects and not in_branch:
+                    raise ValueError(f"W5 subloop verify_receipt cannot read another project branch: {norm_receipt}")
+                if reader is not None:
+                    reader(norm_receipt)
+                raw_rcpt, _ = stable_read(self.root, norm_receipt)
+                try:
+                    rcpt_obj = strict_json_loads(raw_rcpt.decode("utf-8-sig"))
+                except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                    raise ValueError(f"invalid verify-core receipt JSON at {norm_receipt}: {exc}") from exc
+                validate_full_verification_receipt(rcpt_obj, context=f"W5 subloop close ({project_id})")
             if (
                 existing["status"] == "OPEN"
                 and existing["mode"] == "full_v2_upgrade"

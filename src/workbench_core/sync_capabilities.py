@@ -48,6 +48,8 @@ _UTILITY_PROBE_SPECS = (
     ("utility", "ffmpeg.exe", "ffmpeg", ("-version",), "domain_utility"),
     ("utility", "yt-dlp.exe", "yt-dlp", ("--version",), "domain_utility"),
     ("utility", "graphify.exe", "graphify", ("--version",), "domain_utility"),
+    ("utility", "ruff.exe", "ruff", ("--version",), "domain_utility"),
+    ("utility", "ast-grep.exe", "ast-grep", ("--version",), "domain_utility"),
 )
 
 

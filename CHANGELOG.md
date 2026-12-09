@@ -3,6 +3,18 @@
 All notable changes to **ArborGraft** — *The Governed Self-Evolving Universal Agentic Project Workbench* *(formerly Agentic Project Workbench Unified / `APWU`; package `arborgraft`, legacy script alias `workbench-core`)* are documented here.
 Releases follow **Epoch-Locked Pragmatic SemVer** (`PATCH` default for backwards-compatible upgrades, `MINOR` for architectural era shifts, `MAJOR` for breaking schema changes).
 
+## [1.5.1] - 2026-12-09
+
+### Fixed & Added — Single-Lint `verify-core`, Consumer-Wide Scope Integrity & 3-Tier External AI Advisory Loop
+- **Single-Lint `verify-core` & Consumer-Wide `verification_scope` Enforcement (`doctor.py`, `cli.py`, `projects.py`):**
+  - Eliminated duplicate `lint()` execution inside `verify_core -> run_doctor` via validated `_precomputed_lint` reuse while keeping standalone `run_doctor()` unchanged.
+  - Added top-level `verification_scope` (`FULL | TARGETED_SUBSET | PARTIAL_SKIP_TESTS`), `tests_skipped`, `skipped_stages`, optional `--test-pattern <glob>` (with path/argument-injection validation), and explicit `partial_verification_warning` metadata on non-`FULL` runs.
+  - Added fail-closed `require_full_verification()` (`doctor.py`) and `validate_full_verification_receipt()` (`projects.py`), updated bootstrap acceptance criteria, and hardened the public starter exporter (`--verify`) to reject any partial/targeted/skipped verification report fail-closed.
+- **Adaptive Scope/Risk QA & 3-Tier External AI Advisory Loop (`docs/execution-rhythm.md`, `docs/qa-funnel.md`, `docs/user-guide*.md`, `AGENTS.md`):**
+  - Codified Adaptive Scope- & Risk-Based QA with evidence inheritance and impact-based adjudication (`P2` adjudicated by real impact/risk/cost, never auto-labeled optional polish).
+  - Documented the optional 3-Tier External AI Advisory Loop (Tier A offline `pack-context`/`ingest-return`, Tier B read-only Filesystem/GitHub MCP, Tier C live verification & critique bridge on external Web/Desktop AI — default research/verification/critique, explicitly permitting user-authorized standalone reports, research dossiers, checkpoints, and handoffs while strictly forbidding concurrent production writes alongside the IDE Orchestrator, with honest `SECURITY.md` disclosure that `allowedDirectories` is an advisory guardrail, not an OS sandbox).
+- **Vetted Optional Utilities (`sync_capabilities.py`, `presets/INDEX.md`):** Added empirically verified zero-MCP local CLIs `ruff` and `ast-grep` under `sync-capabilities --include-utilities` (`9` optional `domain_utility` probes total) and documented optional local `Obsidian Desktop` vault viewing directly over existing `basic-memory` vaults (`0` parallel knowledge base, `0` `.obsidian/` inside Git repos, `0` mandatory dependencies).
+
 ## [1.5.0] - 2026-12-07
 
 ### Added — ArborGraft Identity, Lossless Evolution Radar, `Volume × Risk` & Selective Skill Evolution
