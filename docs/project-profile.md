@@ -1,4 +1,4 @@
-<!-- GENERATED FROM docs/project-profile.md body_sha256=d7f5b75342ee65cad3cb2adf7d91302210009095883db2dcc8fd949624b259ca -->
+<!-- GENERATED FROM docs/project-profile.md body_sha256=de147e03a5b2021e45fcd5cfee2027f178e76e23453bc2bb36b77af693fa9a92 -->
 # ArborGraft — Official Project Profile & Architectural Identity
 
 > **Official Full Name:** `ArborGraft — The Governed Self-Evolving Universal Agentic Project Workbench` *(formerly Agentic Project Workbench Unified / `APWU`)*
@@ -6,7 +6,7 @@
 > **Official Motto:** *"Borrow the best. Build the missing. Prune the excess. Evolve with evidence."*
 > **Governance Principle:** `OPTIMAL – EFFECTIVE – PRACTICAL` (`TỐI ƯU – HIỆU QUẢ – THỰC TẾ`) · `Leaf & Tree` · `Zero-Bloat`
 
-Every capability below is labeled explicitly as **`[SHIPPED]`** (implemented and verified in `v1.5.1`), **`[OPT-IN / PROJECT-SCOPED]`** (available on demand without polluting the zero-dependency default), or **`[PLANNED]`** (open future directions, not yet shipped). Nothing unimplemented is claimed as shipped.
+Every capability below is labeled explicitly as **`[SHIPPED]`** (implemented and verified in `v1.5.2`), **`[OPT-IN / PROJECT-SCOPED]`** (available on demand without polluting the zero-dependency default), or **`[PLANNED]`** (open future directions, not yet shipped). Nothing unimplemented is claimed as shipped.
 
 ---
 
@@ -30,7 +30,7 @@ ArborGraft is a unified, domain-agnostic workbench for researching, designing, b
 ## 4. Lifecycle, Sizing & Independent QA `[SHIPPED]`
 - **3-Stage / 2-Gate Onboarding ([docs/new-onboarding.md](new-onboarding.md)):** Primary `/arborgraft-new` (`$arborgraft-new`, `@arborgraft-new`) with full backward-compatible alias `/apwu-new`, Step 0 Intent Triage (`0` pre-Gate-1 writes), `research/00_onboarding_recon.md`, and atomic `project ready --approve-gate2`.
 - **5-Phase `PDL-5W` & Lossless `Volume × Risk` Sizing ([docs/execution-rhythm.md](execution-rhythm.md)):** Orthogonal 5-axis partition `V = A1 + A5` (`V1..V4`) × `R = A2 + A3 + A4` (`R1..R3`, `Axis 4 == 2 -> R3`) alongside independent legacy `S/M/L/XL`, `Quick/Fast/Full` lanes, Opt-In Milestone/Deadline Tracking (`100% OFF` default), `7/7` BMAD v7.2 reconciliation, and `W5` 3-level maintenance (`project reopen`, frozen `deliverables/v1`).
-- **3-Tier QA Funnel:** Tier 0 zero-token deterministic Python gates (`verify-core`, reporting explicit `verification_scope`: `FULL | TARGETED_SUBSET | PARTIAL_SKIP_TESTS`, with fail-closed `FULL` enforcement on release/export gates and optional `--test-pattern` for targeted re-verification) -> Tier 1 independent surface sweep -> Tier 2 read-only blind deep audit (or fresh-context fallback with honest provenance recording).
+- **3-Tier QA Funnel & Proactive 5-Class Incident Recovery:** Tier 0 zero-token deterministic Python gates (`verify-core`, reporting explicit `verification_scope`: `FULL | TARGETED_SUBSET | PARTIAL_SKIP_TESTS`, with fail-closed `FULL` enforcement on release/export gates and optional `--test-pattern` for targeted re-verification) -> Tier 1 independent surface sweep -> Tier 2 read-only blind deep audit (with risk-triggered 2-phase `INDEPENDENT` -> `REDTEAM_CHALLENGE` + primary-evidence adjudication `cap = 2` on `R2/R3` seams, or fresh-context fallback with honest provenance). Paired with `wb.py` Class 0 bootstrap protection, read-only `doctor` 5-Class incident classification (`incidents` / `recovery_summary`), proactive safe local self-recovery (`Pre-/new -> W5`), and clear **Local Installation Owner vs Upstream Maintainer** boundaries.
 
 ## 5. Governed Ecosystem Leverage & Living Evolution `[SHIPPED]`
 - **Audited Permissive Skill Library:** Public Starter ships `89` verified `MIT`/`Apache-2.0` skills (`3` core + `86` third-party across `16` permissive packs, `0` mandatory `mcp:*` under the **Zero-Orphan MCP-Skill Rule**) plus `19` curated sources (`3` additional `vendored: false` domain packs syncable via `skills-sync`).

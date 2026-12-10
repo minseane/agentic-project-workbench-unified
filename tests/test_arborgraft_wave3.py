@@ -203,7 +203,7 @@ class ArborGraftWave3Tests(unittest.TestCase):
         if LAYOUT.mode == "oss":
             pyproj = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8-sig"))
             self.assertEqual(pyproj["project"]["name"], "arborgraft")
-            self.assertEqual(pyproj["project"]["version"], "1.5.1")
+            self.assertEqual(pyproj["project"]["version"], "1.5.2")
             self.assertEqual(pyproj["project"]["dependencies"], [])
             scripts = pyproj["project"]["scripts"]
             self.assertEqual(scripts.get("arborgraft"), "workbench_core.cli:main")

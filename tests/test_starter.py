@@ -743,3 +743,136 @@ class AgentWorkbenchStarterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "differs from this promotion"):
                 store2.integrate("t2", "lead", {src2: "deliverables/wrong.txt"})
             self.assertEqual(store2.integrate("t2", "lead", {src2: "deliverables/final2.txt"}).state, "INTEGRATED")
+
+    def test_v152_wb_class0_bootstrap_guard_and_doctor_incidents(self):
+        # 1. wb.py Class 0 guard catches missing src/workbench_core cleanly (exit 2, JSON & plain text, no traceback)
+        with tempfile.TemporaryDirectory(prefix=".aw-wb-c0-") as td:
+            isolated = Path(td)
+            wb_copy = isolated / "wb.py"
+            wb_copy.write_bytes((ROOT / "wb.py").read_bytes())
+            proc_json = subprocess.run(
+                [sys.executable, "-B", str(wb_copy), "--json", "doctor"],
+                cwd=isolated,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(proc_json.returncode, 2)
+            self.assertNotIn("Traceback", proc_json.stderr)
+            err_doc = json.loads(proc_json.stdout)
+            self.assertEqual(err_doc["incident_class"], "CLASS_0_BOOTSTRAP_ENV")
+            self.assertEqual(err_doc["code"], "MISSING_OR_UNSAFE_CORE_SRC")
+            self.assertEqual(err_doc["resolution_authority"], "LOCAL_OWNER_ACTION")
+            self.assertTrue(err_doc["preserves_progress"])
+
+            # Broken cli.py inside src/workbench_core -> CORE_IMPORT_FAILED without traceback
+            (isolated / "src/workbench_core").mkdir(parents=True)
+            # Missing __init__.py with shadowed PYTHONPATH must STILL fail closed as MISSING_OR_UNSAFE_CORE_SRC
+            ext_shadow = isolated / "ext_shadow"
+            (ext_shadow / "workbench_core").mkdir(parents=True)
+            (ext_shadow / "workbench_core/__init__.py").write_text("", encoding="utf-8")
+            (ext_shadow / "workbench_core/cli.py").write_text("def main(): raise RuntimeError('shadowed')\n", encoding="utf-8")
+            proc_noinit = subprocess.run(
+                [sys.executable, "-B", str(wb_copy), "--j", "doctor"],
+                cwd=isolated,
+                env={**os.environ, "PYTHONPATH": str(ext_shadow)},
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(proc_noinit.returncode, 2)
+            self.assertEqual(json.loads(proc_noinit.stdout)["code"], "MISSING_OR_UNSAFE_CORE_SRC")
+
+            (isolated / "src/workbench_core/__init__.py").write_text("", encoding="utf-8")
+            (isolated / "src/workbench_core/cli.py").write_text("def broken(:\n", encoding="utf-8")
+            proc_imp = subprocess.run(
+                [sys.executable, "-B", str(wb_copy), "--json", "doctor"],
+                cwd=isolated,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(proc_imp.returncode, 2)
+            self.assertNotIn("Traceback", proc_imp.stderr)
+            imp_doc = json.loads(proc_imp.stdout)
+            self.assertEqual(imp_doc["incident_class"], "CLASS_0_BOOTSTRAP_ENV")
+            self.assertEqual(imp_doc["code"], "CORE_IMPORT_FAILED")
+
+            # Missing layout markers (ValueError during cli import) & RuntimeError -> CORE_IMPORT_FAILED without traceback
+            for exc_line in ("raise ValueError('missing repo markers')\n", "raise RuntimeError('broken module init')\n"):
+                (isolated / "src/workbench_core/cli.py").write_text(exc_line, encoding="utf-8")
+                proc_val = subprocess.run(
+                    [sys.executable, "-I", "-B", str(wb_copy), "--json", "doctor"],
+                    cwd=isolated,
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=15,
+                    check=False,
+                )
+                self.assertEqual(proc_val.returncode, 2)
+                self.assertNotIn("Traceback", proc_val.stderr)
+                self.assertEqual(json.loads(proc_val.stdout)["code"], "CORE_IMPORT_FAILED")
+
+            # T2-P1-1: Rogue cli/ package directory inside src/workbench_core rejected BEFORE execution
+            (isolated / "src/workbench_core/cli").mkdir()
+            (isolated / "src/workbench_core/cli/__init__.py").write_text("raise SystemExit(99)\n", encoding="utf-8")
+            proc_rogue = subprocess.run(
+                [sys.executable, "-I", "-B", str(wb_copy), "--json", "doctor"],
+                cwd=isolated,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=15,
+                check=False,
+            )
+            self.assertEqual(proc_rogue.returncode, 2)
+            self.assertEqual(json.loads(proc_rogue.stdout)["code"], "MISSING_OR_UNSAFE_CORE_SRC")
+
+            # T2-P1-2: Isolated cold-start `python -I -B wb.py --json doctor` passes on real checkout
+            proc_iso = subprocess.run(
+                [sys.executable, "-I", "-B", str(ROOT / "wb.py"), "--json", "doctor"],
+                cwd=ROOT,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                timeout=30,
+                check=False,
+            )
+            self.assertEqual(proc_iso.returncode, 0, proc_iso.stderr)
+            self.assertEqual(json.loads(proc_iso.stdout)["status"], "PASS")
+
+            # wb.py uses zero f-strings (JoinedStr) so Python <3.6 parses and emits UNSUPPORTED_PYTHON_VERSION cleanly
+            import ast
+            wb_ast = ast.parse((ROOT / "wb.py").read_text(encoding="utf-8"))
+            self.assertFalse(any(isinstance(node, ast.JoinedStr) for node in ast.walk(wb_ast)))
+
+        # 2. doctor.run_doctor emits structured incidents & recovery_summary
+        live = run_doctor(ROOT, portable=True)
+        self.assertIsInstance(live.get("incidents"), list)
+        self.assertIsInstance(live.get("recovery_summary"), dict)
+        self.assertIn(
+            live["recovery_summary"]["recommended_mode"],
+            {"HEALTHY", "AUTO_RESOLVE_FIRST", "OWNER_DECISION_NEEDED", "STOP_AND_REPORT_UPSTREAM"},
+        )
+        inc_bug, sum_bug = doctor.classify_doctor_incidents({
+            "layout": "oss",
+            "python_version": "3.13.14",
+            "path_warnings": [],
+            "lint": {"status": "FAIL", "errors": ["INTERNAL_ERROR: synthetic engine defect"], "warnings": []},
+            "qa_fallback": {"selected": "codex", "provenance": "EXTERNAL_CLI_CANDIDATE"},
+        })
+        self.assertEqual(sum_bug["recommended_mode"], "STOP_AND_REPORT_UPSTREAM")
+        self.assertEqual(inc_bug[0]["incident_class"], "CLASS_4_CORE_BUG")

@@ -1,7 +1,7 @@
 ---
 description: Start ArborGraft 3-stage project onboarding (/arborgraft-new primary; /apwu-new legacy alias)
 ---
-# GENERATED FROM docs/new-onboarding.md sha256=85073f450d80b38e3921c797d31587fda9e31712cf856a65a486cf465044b1e0
+# GENERATED FROM docs/new-onboarding.md sha256=85748f6c21d1b4e6cad87036345134493f73cac38190920bb551dc3169edc4d6
 
 Follow the canonical ArborGraft (formerly APWU) onboarding specification at `docs/new-onboarding.md`.
 Use `/arborgraft-new` (Antigravity/OpenCode/Claude), `$arborgraft-new` (Codex CLI), `@arborgraft-new` / `@docs/new-onboarding.md` (Cursor), legacy `/apwu-new`, or natural chat to avoid colliding with built-in `/new` session commands.

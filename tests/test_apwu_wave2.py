@@ -196,6 +196,7 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
         )
 
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn("## [1.5.2]", changelog)
         self.assertIn("## [1.5.1]", changelog)
         self.assertIn("## [1.5.0]", changelog)
         self.assertIn("## [1.4.2]", changelog)
@@ -203,7 +204,7 @@ class PublicStarterApwuWave2Tests(unittest.TestCase):
         self.assertIn("## [1.4.0]", changelog)
         self.assertIn("## [1.3.1]", changelog)
         self.assertIn("## [1.3.0]", changelog)
-        self.assertIn('version = "1.5.1"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertIn('version = "1.5.2"', (ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
         for rel in ("README.md", "docs/readme.vi.md", "docs/user-guide.md", "docs/user-guide.vi.md"):
             content = (ROOT / rel).read_text(encoding="utf-8")

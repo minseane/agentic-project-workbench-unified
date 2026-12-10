@@ -1,13 +1,13 @@
-# PDP: `software-tool` (`v1.2.0`)
+# PDP: `software-tool` (`v1.2.1`)
 
 > **Reusable Process Definition Package (`PDP`)** for CLIs, developer libraries, and standalone engineering utilities under **ArborGraft** *(formerly `APWU`)*.
-> Pin this preset in `_project/pdp.json` (`pdp_id: "software-tool"`, `version: "1.2.0"`) and keep implementation, tests, and release artifacts isolated inside the branch.
+> Pin this preset in `_project/pdp.json` (`pdp_id: "software-tool"`, `version: "1.2.1"`) and keep implementation, tests, and release artifacts isolated inside the branch.
 
 ---
 
 ## 1. Ownership & Boundaries (`3-Layer Separation`) + Layer-2 Artifact Contract
 - **Layer 1 — Structural Template (`software-tool`):** Owns branch directories, `PROJECT.json` (schema v1), `harness_surfaces.json` (`LOCKED` / `GOVERNANCE` / `MUTABLE` / `DATA`), `_project/state.md`, and `_project/registers/*.md`.
-- **Layer 2 — This `PDP`:** Owns the `PDL-5W` engineering lifecycle, `Tier 1/2/3` delegation, portability/fail-closed invariants, and release doc gates (`pdp_id: "software-tool"`, `version: "1.2.0"`).
+- **Layer 2 — This `PDP`:** Owns the `PDL-5W` engineering lifecycle, `Tier 1/2/3` delegation, portability/fail-closed invariants, and release doc gates (`pdp_id: "software-tool"`, `version: "1.2.1"`).
 - **Layer 3 — Project-Local Overlay:** Owns tool contracts, language runtime configs, test fixtures, and branch surface extensions (e.g., adding `docs/**`, `README.md`, `CHANGELOG.md` to `harness_surfaces.json`) without silent upstream overwrite.
 - **Fail-Closed & Portability Invariants:** Validate relative paths, reject symlinks/junctions inside workspaces, wrap Windows `.cmd` invocations via `cmd.exe /d /s /c` with `shell=False` and strict character checks, and sanitize subprocess environments (`NO_STUBS`, zero silent fallbacks).
 
@@ -62,7 +62,10 @@ Score each axis `0 | 1 | 2` (`?` unknown -> `[min..max]` band) at **`Onboarding 
   - `W3` build workers NEVER freelance outside `WORK_ORDER`; workers separate `VERIFIED_FACTS` from `CANDIDATE_IDEAS (Max 1–3)` (`PROPOSAL_ONLY`, zero auto-scope).
   - Main Orchestrator filters each idea through `Gate I1` (Goal Alignment & Real Pain) -> `Gate I2` (Proportionality & Anti-Bloat) -> `Gate I3` (`FOLD_LOCAL` | `SURFACE_FOR_DECISION` | `PARK_FOR_W5` | `DISCARD`), surfacing `<= 2` survivors at a `Stop`.
 - **`W4` Assurance & `v1 -> v2` Immutable Deliverables:**
-  - Run deterministic Tier 0 gates (`lint` + unit + subprocess + portability tests) first, followed by Tier 1 sweep and surgical Tier 2 blind audit on confinement/security paths.
+  - Run deterministic Tier 0 gates (`lint` + unit + subprocess + portability tests) first, followed by Tier 1 sweep and surgical Tier 2 blind audit on confinement/security paths (escalating selectively to risk-triggered 2-phase `INDEPENDENT` -> `REDTEAM_CHALLENGE` + primary-evidence adjudication `cap = 2` on `R2/R3` seams).
+  - **Adaptive Test & State Efficiency Patterns (Apply by Project Scale & Risk, Zero Bloat):**
+    - *Equivalence-First In-Process CLI Testing:* For large CLI suites bottlenecked by repeated process spawns, run bulk command tests in-process after proving `100%` stdout/stderr/exit-code equivalence on a representative matrix, while **always retaining real cold-subprocess smoke tests** for entrypoints, OS locks, crash recovery, and encoding/env boundaries.
+    - *`O(1)` Canonical State Digest:* In multi-chunk or long-running pipelines, replace linearly growing per-step pin arrays with a deterministic `O(1)` SHA-256 canonical digest + count/watermark (preserving backward-compatible read support for legacy array states).
   - Record exact commands, exit codes, and artifact hashes in `deliverables/release_checks.md` and `QA_RECEIPT`.
   - For **`v1 -> v2` product evolution**, edit mutable product source under approved `BUILD` `src/` and promote versioned integration deliverables (`deliverables/v1`, `deliverables/v2`) via new tasks through `TaskStore.integrate()` so immutable `INTEGRATED` evidence hashes and historical receipts/checkpoints remain untouched.
 

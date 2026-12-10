@@ -3,6 +3,19 @@
 All notable changes to **ArborGraft** — *The Governed Self-Evolving Universal Agentic Project Workbench* *(formerly Agentic Project Workbench Unified / `APWU`; package `arborgraft`, legacy script alias `workbench-core`)* are documented here.
 Releases follow **Epoch-Locked Pragmatic SemVer** (`PATCH` default for backwards-compatible upgrades, `MINOR` for architectural era shifts, `MAJOR` for breaking schema changes).
 
+## [1.5.2] - 2026-12-10
+
+### Added & Hardened — Proactive 5-Class Incident Recovery, Class 0 Bootstrap Guard, Local Owner Authority & Risk-Adaptive QA Patterns
+- **Class 0 Bootstrap Guard & Read-Only 5-Class Incident Diagnostics (`wb.py`, `doctor.py`):**
+  - Hardened `wb.py` with a zero-dependency stdlib Class 0 bootstrap guard that catches unsupported Python `< 3.11`, missing or symlinked/junctioned `src/workbench_core/`, and broken core imports, returning structured `--json` or plain-language recovery guidance (`exit 2`, zero raw tracebacks) while keeping `workspaces/` and `config/*.local.json` untouched.
+  - Added pure read-only `classify_doctor_incidents()` inside `doctor.py` so every `doctor` / `doctor --check-workspaces` report emits structured `incidents` (`CLASS_0_BOOTSTRAP_ENV` through `CLASS_4_CORE_BUG`) and `recovery_summary` (`HEALTHY | AUTO_RESOLVE_FIRST | OWNER_DECISION_NEEDED | STOP_AND_REPORT_UPSTREAM`, `LOCAL_AUTO_SAFE | LOCAL_OWNER_ACTION | UPSTREAM_BUG`) with zero side-effects.
+- **Proactive Root-Cause Self-Recovery & Local Installation Owner vs Upstream Maintainer Boundaries (`AGENTS.md`, `UPGRADE.md`, `docs/communication-protocol.md`, `docs/execution-rhythm.md`, `docs/new-onboarding.md`, `docs/user-guide*.md`):**
+  - Codified the `Pre-/new -> W5` proactive resolution discipline: trace root causes and execute safe local recoveries within existing authority (`recover_accepted`, expired lease reclaim, `RESUME FIRST`, configured QA fallback) instead of stalling after detecting an error; pause with a 5-part plain-language Clean-Front Incident Report (`[Recommended Default]`) only when owner confirmation is required or a `CLASS_4_CORE_BUG` occurs.
+  - Defined clear authority boundaries between the **Local Installation Owner** (`workspaces/`, `config/*.local.json`, `skills/local_catalog/`, local rollback/recovery without waiting for developers) and **Upstream Maintainers** (`src/workbench_core/`, `presets/`, `templates/`, `skills/registry/` via 3-Gate Selective Core Upstream Evolution), plus a **Sanitized Bug Report** checklist stripping private project names, local paths, and secrets.
+- **Risk-Adaptive 2-Phase Blind Red-Team QA & Efficiency Patterns (`docs/qa-funnel.md`, `docs/execution-rhythm.md`, `presets/software-tool.md` `v1.2.1`):**
+  - Added opt-in risk-triggered 2-phase Blind Red-Team QA (`INDEPENDENT` -> `REDTEAM_CHALLENGE`, `cap = 2`, primary-evidence Main adjudication + live-SHA anti-waiver `adjudication_receipt`) for high-stakes `R2/R3` seams without adding ceremony to `R1` work.
+  - Documented reusable scale- and risk-adaptive engineering patterns: **Equivalence-First In-Process CLI Testing** (retaining mandatory real subprocess smoke checks for locks, crashes, and entrypoints) and **`O(1)` Canonical State Digests** replacing linearly growing pin arrays in multi-chunk pipelines.
+
 ## [1.5.1] - 2026-12-09
 
 ### Fixed & Added — Single-Lint `verify-core`, Consumer-Wide Scope Integrity & 3-Tier External AI Advisory Loop

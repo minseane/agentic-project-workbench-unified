@@ -37,7 +37,20 @@ _LEGACY_SAME_OWNER_SLUGS = {
     "minseane/arborgraft": "minseane/agentic-project-workbench-unified",
 }
 VERIFICATION_SCOPES = frozenset({"FULL", "TARGETED_SUBSET", "PARTIAL_SKIP_TESTS"})
+INCIDENT_CLASSES = frozenset({
+    "CLASS_0_BOOTSTRAP_ENV",
+    "CLASS_1_FILE_WORKSPACE_LEASE",
+    "CLASS_2_TOOL_RUNTIME",
+    "CLASS_3_WORKFLOW_GATE_STATE",
+    "CLASS_4_CORE_BUG",
+})
+RESOLUTION_AUTHORITIES = frozenset({
+    "LOCAL_AUTO_SAFE",
+    "LOCAL_OWNER_ACTION",
+    "UPSTREAM_BUG",
+})
 _UNSAFE_TEST_PATTERN_CHARS = frozenset("/\\\x00\r\n")
+_PY_VER_RE = re.compile(r"^\s*(\d+)\.(\d+)")
 
 
 def _validate_test_pattern(test_pattern):
@@ -441,6 +454,7 @@ def _inspect_workspaces_hygiene(root_path, layout, raw_root=None):
     expired_leases = []
     cold_cache_branches = []
     secondary_worktrees = []
+    prunable_worktrees = []
     unreadable_work_files = []
 
     projects_dir_name = getattr(layout, "projects_dir", None)
@@ -469,31 +483,76 @@ def _inspect_workspaces_hygiene(root_path, layout, raw_root=None):
                 try:
                     wdata = read_json(root_path, work_rel)
                 except (OSError, ValueError, json.JSONDecodeError):
+                    work_unreadable = True
+                    unreadable_work_files.append(name)
                     wdata = None
-                    work_unreadable = True
-                    unreadable_work_files.append(name)
-                if wdata is not None and not isinstance(wdata, dict):
-                    work_unreadable = True
-                    unreadable_work_files.append(name)
-                elif isinstance(wdata, dict):
-                    for wrow in wdata.get("work") or []:
-                        if not isinstance(wrow, dict):
-                            continue
-                        wid = wrow.get("package_id") or wrow.get("task_id")
-                        if wid and wrow.get("state") in {"CLAIMED", "IN_PROGRESS", "REVIEW", "ACCEPTED"}:
-                            active_task_ids.add(str(wid))
-                    for lrow in wdata.get("claims") or []:
-                        if not isinstance(lrow, dict):
-                            continue
-                        exp = lrow.get("expires_at")
-                        if isinstance(exp, (int, float)) and exp <= now:
-                            expired_leases.append({
-                                "project_id": name,
-                                "lease_id": lrow.get("lease_id"),
-                                "owner": lrow.get("owner"),
-                                "paths": list(lrow.get("paths") or []),
-                                "expired_seconds_ago": max(0, int(now - exp)),
-                            })
+                if not work_unreadable:
+                    schema_ok = (
+                        isinstance(wdata, dict)
+                        and set(wdata) == {"project_id", "work", "claims", "links", "events"}
+                        and wdata.get("project_id") == name
+                        and all(isinstance(wdata[k], list) for k in ("work", "claims", "events"))
+                        and isinstance(wdata["links"], dict)
+                    )
+                    proj_active = set()
+                    review_task_ids = set()
+                    proj_expired = []
+                    if schema_ok:
+                        for wid_k, lid_v in wdata["links"].items():
+                            if not isinstance(wid_k, str) or not wid_k.strip() or not isinstance(lid_v, str) or not lid_v.strip():
+                                schema_ok = False
+                                break
+                    if schema_ok:
+                        for wrow in wdata["work"]:
+                            if not isinstance(wrow, dict):
+                                schema_ok = False
+                                break
+                            wid = wrow.get("package_id") or wrow.get("task_id")
+                            wstate = wrow.get("state")
+                            if not isinstance(wid, str) or not wid.strip() or not isinstance(wstate, str) or not wstate.strip():
+                                schema_ok = False
+                                break
+                            if wstate in {"CLAIMED", "IN_PROGRESS", "REVIEW", "ACCEPTED"}:
+                                proj_active.add(wid)
+                            if wstate == "REVIEW":
+                                review_task_ids.add(wid)
+                    if schema_ok:
+                        retained_review_leases = {
+                            lid
+                            for wid, lid in wdata["links"].items()
+                            if wid in review_task_ids
+                        }
+                        for lrow in wdata["claims"]:
+                            if not isinstance(lrow, dict):
+                                schema_ok = False
+                                break
+                            exp = lrow.get("expires_at")
+                            lid = lrow.get("lease_id")
+                            lpaths = lrow.get("paths")
+                            if (
+                                not isinstance(lid, str)
+                                or not lid.strip()
+                                or not isinstance(exp, (int, float))
+                                or isinstance(exp, bool)
+                                or not isinstance(lpaths, list)
+                                or not all(isinstance(p, str) for p in lpaths)
+                            ):
+                                schema_ok = False
+                                break
+                            if exp <= now and lid not in retained_review_leases:
+                                proj_expired.append({
+                                    "project_id": name,
+                                    "lease_id": lid,
+                                    "owner": lrow.get("owner"),
+                                    "paths": list(lpaths),
+                                    "expired_seconds_ago": max(0, int(now - exp)),
+                                })
+                    if not schema_ok:
+                        work_unreadable = True
+                        unreadable_work_files.append(name)
+                    else:
+                        active_task_ids.update(proj_active)
+                        expired_leases.extend(proj_expired)
 
             staging_root = child / "work/staging"
             if (
@@ -542,15 +601,22 @@ def _inspect_workspaces_hygiene(root_path, layout, raw_root=None):
                 check=False,
             )
             if proc.returncode == 0:
-                wt_paths = [
-                    line[len("worktree "):].strip()
-                    for line in proc.stdout.splitlines()
-                    if line.startswith("worktree ")
-                ]
                 main_norm = os.path.normcase(os.path.realpath(str(root_path)))
-                for wt in wt_paths:
-                    if os.path.normcase(os.path.realpath(wt)) != main_norm:
-                        secondary_worktrees.append(wt)
+                cur_wt = None
+                cur_prunable = False
+                for line in proc.stdout.splitlines() + [""]:
+                    if line.startswith("worktree "):
+                        cur_wt = line[len("worktree "):].strip()
+                        cur_prunable = False
+                    elif line.startswith("prunable"):
+                        cur_prunable = True
+                    elif not line.strip() and cur_wt is not None:
+                        if os.path.normcase(os.path.realpath(cur_wt)) != main_norm:
+                            secondary_worktrees.append(cur_wt)
+                            if cur_prunable:
+                                prunable_worktrees.append(cur_wt)
+                        cur_wt = None
+                        cur_prunable = False
         except (OSError, subprocess.SubprocessError, ValueError):
             pass
 
@@ -558,9 +624,284 @@ def _inspect_workspaces_hygiene(root_path, layout, raw_root=None):
         "dangling_staging_dirs": dangling_staging,
         "expired_leases": expired_leases,
         "secondary_worktrees": secondary_worktrees,
+        "prunable_worktrees": prunable_worktrees,
         "cold_cache_branches": cold_cache_branches,
         "unreadable_work_files": unreadable_work_files,
         "issues_found": len(dangling_staging) + len(expired_leases) + len(secondary_worktrees) + len(unreadable_work_files),
+    }
+
+
+def _parse_python_major_minor(raw_version):
+    if not isinstance(raw_version, str):
+        return None
+    m = _PY_VER_RE.match(raw_version)
+    if not m:
+        return None
+    return int(m.group(1)), int(m.group(2))
+
+
+def classify_doctor_incidents(report, *, layout_mode=None):
+    """Pure read-only classifier turning doctor findings into 5-Class incidents & actionable recovery guidance."""
+    if not isinstance(report, dict):
+        raise ValueError("doctor report must be a dict")
+    mode = layout_mode or report.get("layout") or "oss"
+    cli_entry = "python -B wb.py" if mode == "oss" else "python -B -m workbench_core"
+    incidents = []
+
+    def _add(incident_id, incident_class, severity, resolution_authority, summary, root_cause_hint, recommended_recovery):
+        incidents.append({
+            "incident_id": incident_id,
+            "incident_class": incident_class,
+            "severity": severity,
+            "resolution_authority": resolution_authority,
+            "summary": summary,
+            "root_cause_hint": root_cause_hint,
+            "recommended_recovery": recommended_recovery,
+            "preserves_progress": True,
+        })
+
+    py_ver = report.get("python_version")
+    py_mm = _parse_python_major_minor(py_ver)
+    if py_mm is not None and py_mm < (3, 11):
+        _add(
+            "INC_PY_UNSUPPORTED",
+            "CLASS_0_BOOTSTRAP_ENV",
+            "ERROR",
+            "LOCAL_OWNER_ACTION",
+            f"Unsupported Python runtime {py_ver!r}; ArborGraft requires Python 3.11-3.15.",
+            "Active interpreter is older than Python 3.11 (missing tomllib/stdlib requirements).",
+            [
+                "Install or activate Python 3.11-3.15 in this shell.",
+                f"Re-run `{cli_entry} --json doctor` to confirm environment readiness.",
+            ],
+        )
+
+    for idx, pw in enumerate(report.get("path_warnings") or [], start=1):
+        if isinstance(pw, str) and pw.strip():
+            _add(
+                f"INC_PATH_WARN_{idx}",
+                "CLASS_0_BOOTSTRAP_ENV",
+                "WARN",
+                "LOCAL_OWNER_ACTION",
+                pw.strip(),
+                "Deep Windows repository path approaches MAX_PATH (260 chars).",
+                [
+                    "Move or clone the workspace closer to drive root (e.g., C:/work/arborgraft) or enable Windows LongPathsEnabled.",
+                ],
+            )
+
+    lint_block = report.get("lint") if isinstance(report.get("lint"), dict) else {}
+    lint_errors = [e for e in (lint_block.get("errors") or []) if isinstance(e, str) and e.strip()]
+    if lint_errors:
+        core_bug_prefixes = ("INTERNAL_ERROR:", "SCHEMA_ENGINE_ERROR:", "CORRUPT_CORE_ENGINE:")
+        hygiene_prefixes = ("L08", "SECRET_LEAK", "HOME_PATH_LEAK", "TRACKED_LOCAL_ONLY_FILE", "SYMLINK")
+        registry_prefixes = ("L03", "REGISTRY_")
+        projection_prefixes = ("L06", "PROJECTION_")
+        grouped = {
+            "core_bug": [],
+            "hygiene": [],
+            "registry": [],
+            "projection": [],
+            "other": [],
+        }
+        for err in lint_errors:
+            lead = err.lstrip()
+            lead_u = lead.upper()
+            if lead.startswith(core_bug_prefixes):
+                grouped["core_bug"].append(err)
+            elif lead_u.startswith(hygiene_prefixes):
+                grouped["hygiene"].append(err)
+            elif lead_u.startswith(registry_prefixes):
+                grouped["registry"].append(err)
+            elif lead_u.startswith(projection_prefixes):
+                grouped["projection"].append(err)
+            else:
+                grouped["other"].append(err)
+
+        if grouped["hygiene"]:
+            _add(
+                "INC_LINT_HYGIENE",
+                "CLASS_1_FILE_WORKSPACE_LEASE",
+                "ERROR",
+                "LOCAL_OWNER_ACTION",
+                f"Hygiene/portability lint reported {len(grouped['hygiene'])} error(s); first: {grouped['hygiene'][0]}",
+                "Machine-local *.local.json, secret/home path leak, or symlink detected in tracked files.",
+                [
+                    "Remove machine-local *.local.json files, secrets, or symlinks from tracked paths without deleting user workspaces.",
+                    f"Re-run `{cli_entry} --json verify-core --portable` to confirm clean state.",
+                ],
+            )
+        if grouped["registry"]:
+            rebuild_cmd = (
+                f"`{cli_entry} --json build-registry`"
+                if mode == "oss"
+                else f"`{cli_entry} --json build-registry --job <JOB> --gate <GATE>`"
+            )
+            _add(
+                "INC_LINT_REGISTRY",
+                "CLASS_3_WORKFLOW_GATE_STATE",
+                "ERROR",
+                "LOCAL_OWNER_ACTION",
+                f"Registry invariant lint reported {len(grouped['registry'])} error(s); first: {grouped['registry'][0]}",
+                "Skill registry index or routing rule invariants drifted from source skill files.",
+                [
+                    f"Rebuild the skill registry cleanly via {rebuild_cmd} after verifying source skill files.",
+                    f"Re-run `{cli_entry} --json doctor` to verify zero remaining lint errors.",
+                ],
+            )
+        if grouped["projection"]:
+            _add(
+                "INC_LINT_PROJECTION",
+                "CLASS_3_WORKFLOW_GATE_STATE",
+                "ERROR",
+                "LOCAL_OWNER_ACTION",
+                f"ADE bridge/projection lint reported {len(grouped['projection'])} error(s); first: {grouped['projection'][0]}",
+                "Derived onboarding or ADE bridge projection hash drifted from its canonical source doc.",
+                [
+                    "Refresh derived onboarding/ADE projections so their source SHA-256 header matches the canonical doc.",
+                    f"Re-run `{cli_entry} --json doctor` to verify zero remaining lint errors.",
+                ],
+            )
+        if grouped["other"]:
+            _add(
+                "INC_LINT_ERRORS",
+                "CLASS_3_WORKFLOW_GATE_STATE",
+                "ERROR",
+                "LOCAL_OWNER_ACTION",
+                f"Repository linter reported {len(grouped['other'])} error(s); first: {grouped['other'][0]}",
+                "Local tracked config, doc sync, or surface contract drifted from linter rules.",
+                [
+                    f"Inspect the {len(grouped['other'])} lint error(s) in `lint.errors` and resolve the root contract mismatch.",
+                    f"Re-run `{cli_entry} --json verify-core --portable` once fixed.",
+                ],
+            )
+        if grouped["core_bug"]:
+            _add(
+                "INC_CORE_ENGINE_ERROR",
+                "CLASS_4_CORE_BUG",
+                "ERROR",
+                "UPSTREAM_BUG",
+                f"Core engine invariant failure ({len(grouped['core_bug'])} hit(s)); first: {grouped['core_bug'][0]}",
+                "Unexpected internal workbench_core or schema defect outside local workspace state.",
+                [
+                    "Stop further mutations to preserve workspace state and checkpoints.",
+                    "Export a Sanitized Bug Report (strip private project names, local paths, and secrets) with `doctor --json` output for upstream triage.",
+                ],
+            )
+
+    rt_err = report.get("runtime_profiles_error")
+    if isinstance(rt_err, str) and rt_err.strip():
+        _add(
+            "INC_RUNTIME_PROFILES_INVALID",
+            "CLASS_1_FILE_WORKSPACE_LEASE",
+            "ERROR",
+            "LOCAL_OWNER_ACTION",
+            f"Runtime profiles config could not be loaded: {rt_err.strip()}",
+            "Tracked runtime_profiles.json or local runtime_profiles.local.json contains invalid JSON or schema.",
+            [
+                "Inspect `config/runtime_profiles.local.json` (or `runtime_profiles.json`) and fix or move the broken local override aside.",
+                f"Re-run `{cli_entry} --json doctor` to verify runtime detection recovers.",
+            ],
+        )
+
+    hyg = report.get("workspace_hygiene") if isinstance(report.get("workspace_hygiene"), dict) else None
+    if hyg is not None:
+        exp_leases = hyg.get("expired_leases") or []
+        if exp_leases:
+            projs = sorted({str(row.get("project_id", "")) for row in exp_leases if isinstance(row, dict) and row.get("project_id")})
+            _add(
+                "INC_EXPIRED_LEASES",
+                "CLASS_1_FILE_WORKSPACE_LEASE",
+                "WARN",
+                "LOCAL_AUTO_SAFE",
+                f"Found {len(exp_leases)} expired FileLease(s) across project(s): {', '.join(projs) or 'unknown'}.",
+                "An interrupted worker or session exited before releasing its task lease.",
+                [
+                    "Check active subagents/CLIs first (`RESUME FIRST — RE-DISPATCH LAST`); resume unfinished sessions if alive.",
+                    "Reclaim expired leases automatically on the next safe TaskStore operation or inspect `tasks/WORK.json`.",
+                ],
+            )
+        dangling = hyg.get("dangling_staging_dirs") or []
+        if dangling:
+            projs = sorted({str(row.get("project_id", "")) for row in dangling if isinstance(row, dict) and row.get("project_id")})
+            _add(
+                "INC_DANGLING_STAGING",
+                "CLASS_1_FILE_WORKSPACE_LEASE",
+                "WARN",
+                "LOCAL_AUTO_SAFE",
+                f"Found {len(dangling)} dangling staging directory(ies) across project(s): {', '.join(projs) or 'unknown'}.",
+                "A prior task left staging files after completion, interruption, or crash.",
+                [
+                    "Run `TaskStore.recover_accepted()` / reconcile accepted outputs first so zero valid work is lost.",
+                    "Archive or prune only verified obsolete staging directories after checking `tasks/WORK.json`.",
+                ],
+            )
+        unreadable = hyg.get("unreadable_work_files") or []
+        if unreadable:
+            _add(
+                "INC_UNREADABLE_WORK_JSON",
+                "CLASS_3_WORKFLOW_GATE_STATE",
+                "ERROR",
+                "LOCAL_OWNER_ACTION",
+                f"Unreadable or symlinked `tasks/WORK.json` in project(s): {', '.join(str(x) for x in unreadable)}.",
+                "Task state JSON is corrupted, truncated, or replaced by a symlink/junction.",
+                [
+                    "Do not overwrite `tasks/WORK.json` blindly; inspect the file and restore from the latest checkpoint or backup.",
+                    f"Re-run `{cli_entry} --json doctor --check-workspaces` after restoration.",
+                ],
+            )
+        prunable_wt = hyg.get("prunable_worktrees") or []
+        if prunable_wt:
+            _add(
+                "INC_PRUNABLE_WORKTREES",
+                "CLASS_1_FILE_WORKSPACE_LEASE",
+                "WARN",
+                "LOCAL_OWNER_ACTION",
+                f"Detected {len(prunable_wt)} prunable stale git worktree(s).",
+                "A secondary git worktree directory was removed or orphaned.",
+                [
+                    "Run `git worktree list` and `git worktree prune` after confirming no uncommitted work remains.",
+                ],
+            )
+
+    qa_fb = report.get("qa_fallback") if isinstance(report.get("qa_fallback"), dict) else {}
+    if qa_fb.get("evidence_status") == "RUNTIME_PROFILES_UNREADABLE":
+        pass
+    elif (
+        qa_fb.get("provenance") == "MANUAL_FRESH_CONTEXT_REQUIRED"
+        or qa_fb.get("mode") == "MANUAL_REVIEW_FALLBACK"
+    ):
+        _add(
+            "INC_QA_RUNTIME_MANUAL_FALLBACK",
+            "CLASS_2_TOOL_RUNTIME",
+            "INFO",
+            "LOCAL_AUTO_SAFE",
+            "No independent read-only CLI or host subagent was auto-detected; Blind QA falls back to manual fresh-session review.",
+            "External read-only CLIs are absent/unconfigured and active IDE host was not identified.",
+            [
+                "Run Tier 0 `verify-core` locally, then use a fresh chat session with a compact diff pack for Blind QA (or pass `--host <ade>`).",
+            ],
+        )
+
+    auto_n = sum(1 for item in incidents if item["resolution_authority"] == "LOCAL_AUTO_SAFE")
+    owner_n = sum(1 for item in incidents if item["resolution_authority"] == "LOCAL_OWNER_ACTION")
+    upstream_n = sum(1 for item in incidents if item["resolution_authority"] == "UPSTREAM_BUG")
+    if upstream_n > 0:
+        rec_mode = "STOP_AND_REPORT_UPSTREAM"
+    elif owner_n > 0:
+        rec_mode = "OWNER_DECISION_NEEDED"
+    elif auto_n > 0:
+        rec_mode = "AUTO_RESOLVE_FIRST"
+    else:
+        rec_mode = "HEALTHY"
+
+    return incidents, {
+        "total_incidents": len(incidents),
+        "auto_resolvable_count": auto_n,
+        "owner_action_count": owner_n,
+        "upstream_bug_count": upstream_n,
+        "preserves_progress": True,
+        "recommended_mode": rec_mode,
     }
 
 
@@ -627,26 +968,39 @@ def run_doctor(
     else:
         lint_report = lint(root_path, portable=portable)
     include_local = not portable
-    profiles = load_runtime_profiles(root_path, include_local=include_local).get("runtimes", {})
+    detected_host, detected_host_source = resolve_host(None)
     exe_key = "executable_nt" if target_os == "nt" else "executable_posix"
     ade_clis = {}
-    for runtime_id, cfg in sorted(profiles.items()):
-        exe = cfg.get(exe_key) or runtime_id
-        resolved = finder(exe)
-        ade_clis[runtime_id] = {
-            "executable": exe,
-            "installed": bool(resolved),
+    runtime_profiles_error = None
+    try:
+        profiles = load_runtime_profiles(root_path, include_local=include_local).get("runtimes", {})
+        for runtime_id, cfg in sorted(profiles.items()):
+            exe = cfg.get(exe_key) or runtime_id
+            resolved = finder(exe)
+            ade_clis[runtime_id] = {
+                "executable": exe,
+                "installed": bool(resolved),
+            }
+        qa_fallback = resolve_qa_runtime(
+            root_path,
+            which_fn=finder,
+            os_name=target_os,
+            include_local=include_local,
+            active_host=detected_host,
+            active_host_source=detected_host_source,
+        )
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        runtime_profiles_error = str(exc)
+        qa_fallback = {
+            "selected": "manual-fresh-session-review",
+            "executable": None,
+            "provenance": "MANUAL_FRESH_CONTEXT_REQUIRED",
+            "mode": "MANUAL_REVIEW_FALLBACK",
+            "evidence_status": "RUNTIME_PROFILES_UNREADABLE",
+            "active_host": detected_host,
+            "attempted": [],
+            "error": runtime_profiles_error,
         }
-
-    detected_host, detected_host_source = resolve_host(None)
-    qa_fallback = resolve_qa_runtime(
-        root_path,
-        which_fn=finder,
-        os_name=target_os,
-        include_local=include_local,
-        active_host=detected_host,
-        active_host_source=detected_host_source,
-    )
     evo_report = evolution_status(root_path, layout=layout, portable=portable)
     path_warnings = []
     if target_os == "nt" and len(str(root_path)) > 120:
@@ -654,8 +1008,9 @@ def run_doctor(
             f"repository path length ({len(str(root_path))}) exceeds 120 chars on Windows; "
             "clone closer to drive root to avoid MAX_PATH (260) issues"
         )
+    overall_status = "FAIL" if (lint_report["status"] != "PASS" or runtime_profiles_error is not None) else "PASS"
     report = {
-        "status": lint_report["status"],
+        "status": overall_status,
         "layout": layout.mode,
         "detected_host": detected_host,
         "detected_host_source": detected_host_source,
@@ -676,10 +1031,17 @@ def run_doctor(
         "ade_clis": ade_clis,
         "qa_fallback": qa_fallback,
     }
+    if runtime_profiles_error is not None:
+        report["runtime_profiles_error"] = runtime_profiles_error
     if check_workspaces:
         report["workspace_hygiene"] = _inspect_workspaces_hygiene(root_path, layout, raw_root=Path(root))
     if check_update:
         report["update_check"] = check_upstream_update(root_path, fetch_fn=update_fetch_fn)
+    incidents, recovery_summary = classify_doctor_incidents(report, layout_mode=layout.mode)
+    report["incidents"] = incidents
+    report["recovery_summary"] = recovery_summary
+    if any(item.get("severity") == "ERROR" for item in incidents):
+        report["status"] = "FAIL"
     return report
 
 

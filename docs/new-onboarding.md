@@ -16,6 +16,7 @@
   | **Universal (every ADE)** | Natural chat (*"Read `AGENTS.md` and `docs/new-onboarding.md`, start ArborGraft onboarding"*) | Legacy APWU phrasing supported |
 - **Unified Gate Sequence:** **`Onboarding Gate 1`** (`gate1_bootstrap`) -> **`Onboarding Gate 2`** (`gate2_ready` via `project ready`) -> **`W1 Recon Closeout`** -> **`W2 Plan Lock`** (`project lock-plan`, before `W3` build). Onboarding only discovers intent, locks boundaries, scaffolds the workspace + `research/00_onboarding_recon.md` + initial `JOB`, and verifies `READY` status — it **never** silently starts product feature `BUILD` in the same turn without explicit user launch after **Gate 2**.
 - **CLI Invocation:** `python -B wb.py --json <command>`
+- **Pre-`/new` & Lifecycle Resilience (`Class 0..4`):** If setup, Python version, missing `src/`, unreadable files, or workspace state fails before `/new` or across `W1..W5`, `wb.py` guards `Class 0` bootstrap errors cleanly and `doctor --check-workspaces` classifies `incidents` (`LOCAL_AUTO_SAFE | LOCAL_OWNER_ACTION | UPSTREAM_BUG`) so agents proactively recover safe local issues and preserve progress instead of stalling.
 
 ---
 

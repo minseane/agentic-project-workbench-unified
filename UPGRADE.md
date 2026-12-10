@@ -47,3 +47,9 @@ Never extract a new release ZIP directly over your active working directory:
 ## 5. Preset `2-Way Update Preview` (`_project/pdp.json`)
 
 For any active branch pinning a preset in `presets/`, compare `_project/pdp.json` (`pdp_sha256`, `pdp_version`) against the updated `presets/presets_manifest.json` and review diffs before adopting new preset guidance — preserving all Layer-3 paths listed in `local_overlay_paths`. Review [CHANGELOG.md](CHANGELOG.md) for any new CLI flags.
+
+## 6. Local Installation Owner vs Upstream Maintainer Authority & Sanitized Bug Reports
+
+- **Local Installation Owner (Your Autonomy — No Developer Wait Needed):** You (and your local AI assistant within approved `JOB` bounds) have full authority to configure `config/*.local.json`, manage `workspaces/`, sync `skills/local_catalog/`, run `python -B wb.py --json doctor --check-workspaces`, execute safe local recovery (`recover_accepted`, expired lease reclaim, checkpoint restore, Git/ZIP rollback), and apply local workarounds without waiting for upstream developers or learning engine internals.
+- **Upstream Maintainer (`src/workbench_core/`, `presets/`, `templates/`, `skills/registry/`):** Core engine and shared preset/registry changes flow through the 3-Gate Selective Core Upstream Evolution process + full `verify-core` (`verification_scope == "FULL"`).
+- **Sanitized Bug Report (for `CLASS_4_CORE_BUG`):** When `doctor` reports an upstream engine defect (`STOP_AND_REPORT_UPSTREAM`), freeze mutations to protect progress and strip all private project names, local user/home paths, proprietary files, and secrets/tokens — share only ArborGraft version, OS/Python version, `incident_class`, minimal reproduction command, and sanitized `doctor --json` output.
